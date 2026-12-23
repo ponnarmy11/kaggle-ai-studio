@@ -330,3 +330,73 @@ def test_mp4_output_validation_requires_manifest_hash_and_container(tmp_path):
         assert "SHA-256" in str(exc)
     else:
         raise AssertionError("A mismatched MP4 manifest hash must be rejected.")
+
+
+
+def test_registered_successful_mp4_is_streamed_and_downloaded(tmp_path):
+    client = make_client(tmp_path)
+    created = client.post(
+        "/api/v1/jobs",
+        data={"prompt": "video endpoint test"},
+        files={"source_image": ("scene.png", PNG_BYTES, "image/png")},
+    )
+    assert created.status_code == 201
+    job_id = created.json()["id"]
+
+    video_path = tmp_path / "outputs" / f"{job_id}.mp4"
+    fake_mp4 = b"\x00\x00\x00\x18ftypisom" + b"test-video-payload"
+    video_path.write_bytes(fake_mp4)
+    client.app.state.store.update_job(
+        job_id,
+        status="succeeded",
+        progress=100,
+        output_path=str(video_path),
+    )
+
+    streamed = client.get(f"/api/v1/jobs/{job_id}/video")
+    assert streamed.status_code == 200
+    assert streamed.headers["content-type"].startswith("video/mp4")
+    assert "inline" in streamed.headers["content-disposition"]
+    assert streamed.content == fake_mp4
+
+    downloaded = client.get(f"/api/v1/jobs/{job_id}/download")
+    assert downloaded.status_code == 200
+    assert downloaded.headers["content-type"].startswith("video/mp4")
+    assert "attachment" in downloaded.headers["content-disposition"]
+    assert downloaded.content == fake_mp4
+
+
+def test_run_route_submits_only_after_account_and_consent_gates(tmp_path):
+    client = make_client(tmp_path)
+    created = client.post(
+        "/api/v1/jobs",
+        data={"prompt": ""},
+        files={"source_image": ("scene.png", PNG_BYTES, "image/png")},
+    )
+    job_id = created.json()["id"]
+    started: list[str] = []
+
+    class ReadyFakeRunner:
+        def status(self):
+            return {"ready": True, "provider": "kaggle"}
+
+        def start(self, job, quota_remaining_hours):
+            started.append(job["id"])
+            return True, "fake accepted; no remote compute is used in this test"
+
+    client.app.state.kaggle_runner = ReadyFakeRunner()
+    response = client.post(
+        f"/api/v1/jobs/{job_id}/run",
+        json={
+            "quota_remaining_hours": MAX_RUN_HOURS,
+            "quota_confirmed": True,
+            "private_upload_confirmed": True,
+            "model_terms_confirmed": True,
+        },
+    )
+
+    assert response.status_code == 202
+    assert started == [job_id]
+    assert response.json()["provider"] == "kaggle"
+    assert response.json()["status"] == "submitting"
+    assert response.json()["quota_remaining_hours"] == MAX_RUN_HOURS
