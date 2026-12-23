@@ -25,7 +25,7 @@ The Kaggle CLI kernel command reference does not document a command that returns
 
 ## SVD-XT workflow constraints
 
-Stable Video Diffusion XT is image-to-video, not text-to-video. Its pipeline must receive a conditioning image. The documented SVD-XT checkpoint is designed for 25 frames and the published Diffusers example exports at 7 FPS. Prompt-like text is stored as job notes in the current web/API foundation; it is not an actual text-conditioning input to SVD-XT.
+Stable Video Diffusion XT is image-to-video, not text-to-video. Its pipeline must receive a conditioning image. The documented SVD-XT checkpoint is designed for 25 frames and the published Diffusers example exports at 7 FPS. Optional text is stored as job notes in the current web/API foundation; it is not a text-conditioning input to SVD-XT. The model cannot be controlled through text. The UI therefore treats notes as metadata rather than a generation prompt.
 
 A future job workflow therefore needs to:
 1. Validate and store the user source image.
@@ -39,7 +39,7 @@ No user image has been uploaded to Kaggle in this milestone.
 
 ## Credential handling
 
-Kaggle CLI credentials belong on the backend/worker only. The CLI documentation describes Kaggle Secrets as the way to expose secrets inside notebook execution; Kaggle Secrets are configured in the Kaggle Notebook Editor. Do not put Kaggle tokens in the browser, client environment variables, notebook source, logs, or Git.
+Kaggle CLI credentials belong on the backend/worker only. Current CLI authentication supports a server-side `KAGGLE_API_TOKEN`; newer OAuth-based `kaggle auth login` and legacy `KAGGLE_USERNAME` / `KAGGLE_KEY` configurations may also exist depending on the installed CLI version. The CLI documentation describes Kaggle Secrets as the way to expose secrets inside notebook execution; Kaggle Secrets are configured in the Kaggle Notebook Editor. Do not paste tokens into chat, put them in the browser, client environment variables, notebook source, logs, or Git. No credential is configured or used in this milestone.
 
 ## References
 
