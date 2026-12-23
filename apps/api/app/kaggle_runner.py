@@ -169,6 +169,8 @@ class KaggleRunner:
         dataset_ref = ""
         dataset_dir: Path | None = None
         dataset_created = False
+        kernel_created = False
+        kernel_ref = ""
         try:
             self.store.add_log(job_id, "info", "Preparing a private Kaggle input dataset.")
             self.store.update_job(
@@ -213,6 +215,7 @@ class KaggleRunner:
             self._log_command(job_id, "Kaggle notebook run", pushed)
             if pushed.returncode != 0:
                 raise RuntimeError("Kaggle rejected the notebook submission or the run failed.")
+            kernel_created = True
 
             self._wait_for_kernel(kernel_ref, job_id)
             self.store.update_job(job_id, status="downloading", progress=88)
@@ -252,6 +255,17 @@ class KaggleRunner:
             self.store.add_log(job_id, "error", message[:1000])
             logging.getLogger("kaggle_ai_studio").exception("Kaggle job %s failed.", job_id)
         finally:
+            if kernel_created and kernel_ref:
+                try:
+                    deleted_kernel = self._command(["kernels", "delete", kernel_ref, "--yes"], timeout=180)
+                    self._log_command(job_id, "Private kernel cleanup", deleted_kernel)
+                    if deleted_kernel.returncode == 0:
+                        self.store.add_log(job_id, "info", "Private Kaggle kernel and remote output deleted after processing.")
+                    else:
+                        self.store.add_log(job_id, "warning", "Kaggle could not confirm deletion of the private kernel/output. Review Kaggle Notebooks.")
+                except Exception:
+                    self.store.add_log(job_id, "warning", "Private Kaggle kernel cleanup could not be verified.")
+
             if dataset_created and dataset_ref:
                 try:
                     deleted = self._command(["datasets", "delete", dataset_ref, "--yes"], timeout=180)
@@ -264,6 +278,10 @@ class KaggleRunner:
                     self.store.add_log(job_id, "warning", "Private Kaggle dataset cleanup could not be verified.")
             if dataset_dir and dataset_dir.exists():
                 shutil.rmtree(dataset_dir, ignore_errors=True)
+            job_work_dir = self.work_dir / job_id
+            completed = self.store.get_job(job_id)
+            if completed and completed["status"] == "succeeded" and job_work_dir.exists():
+                shutil.rmtree(job_work_dir, ignore_errors=True)
 
     def _prepare_resources(self, job: dict[str, Any]) -> tuple[Path, Path, str, str]:
         job_id = str(job["id"])
