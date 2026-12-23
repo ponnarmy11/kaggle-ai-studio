@@ -22,3 +22,8 @@ storage/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Browser test data
+.e2e-storage/
+playwright-report/
+test-results/
