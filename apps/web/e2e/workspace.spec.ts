@@ -42,7 +42,7 @@ test("verified MP4 jobs expose the video player and download link", async ({ pag
   await page.route("**/api/v1/health", route => route.fulfill({
     status: 200,
     contentType: "application/json",
-    body: JSON.stringify({ status: "ok", provider: "kaggle-gated", execution_enabled: false })
+    body: JSON.stringify({ status: "ok", provider: "kaggle-gated", execution_enabled: true })
   }));
   await page.route("**/api/v1/providers/kaggle/status", route => route.fulfill({
     status: 200,
@@ -53,7 +53,12 @@ test("verified MP4 jobs expose the video player and download link", async ({ pag
       authenticated: false,
       cli_available: false,
       username: null,
-      quota_check: "manual_required",
+      quota_check: "live_cli",
+      quota_available: false,
+      gpu_quota_remaining_hours: null,
+      gpu_quota_used_hours: null,
+      gpu_quota_total_hours: null,
+      quota_refresh_at: null,
       max_run_hours: 3,
       message: "Test provider unavailable"
     })
