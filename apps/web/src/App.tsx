@@ -40,6 +40,18 @@ type Health = {
   execution_enabled: boolean;
 };
 
+type KaggleProvider = {
+  provider: string;
+  ready: boolean;
+  authenticated: boolean;
+  cli_available: boolean;
+  username: string | null;
+  cli_version?: string;
+  quota_check: "manual_required" | string;
+  max_run_hours: number;
+  message: string;
+};
+
 const API = "/api/v1";
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -77,6 +89,14 @@ function App() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [kaggle, setKaggle] = useState<KaggleProvider | null>(null);
+  const [quotaHours, setQuotaHours] = useState("3");
+  const [quotaConfirmed, setQuotaConfirmed] = useState(false);
+  const [privateUploadConfirmed, setPrivateUploadConfirmed] = useState(false);
+  const [modelTermsConfirmed, setModelTermsConfirmed] = useState(false);
+  const [launchingJobId, setLaunchingJobId] = useState<string | null>(null);
+  const [launchMessage, setLaunchMessage] = useState("");
+  const [launchError, setLaunchError] = useState("");
 
   const imagePreview = useMemo(
     () => (sourceImage ? URL.createObjectURL(sourceImage) : ""),
@@ -107,6 +127,69 @@ function App() {
     const timer = window.setInterval(() => void refresh(), 5000);
     return () => window.clearInterval(timer);
   }, [refresh]);
+
+
+  const refreshKaggle = useCallback(async () => {
+    try {
+      const result = await apiRequest<KaggleProvider>("/providers/kaggle/status");
+      setKaggle(result);
+    } catch {
+      setKaggle(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshKaggle();
+    const timer = window.setInterval(() => void refreshKaggle(), 60000);
+    return () => window.clearInterval(timer);
+  }, [refreshKaggle]);
+
+  const handleRunKaggle = async (jobId: string) => {
+    setLaunchError("");
+    setLaunchMessage("");
+    const remaining = Number(quotaHours);
+    if (!kaggle?.ready) {
+      setLaunchError("Connect the Kaggle CLI in the backend before starting a GPU job.");
+      return;
+    }
+    if (!Number.isFinite(remaining) || remaining < kaggle.max_run_hours) {
+      setLaunchError("Confirm at least " + kaggle.max_run_hours + " available Kaggle GPU quota hours.");
+      return;
+    }
+    if (!quotaConfirmed || !privateUploadConfirmed || !modelTermsConfirmed) {
+      setLaunchError("Complete all three Kaggle execution confirmations first.");
+      return;
+    }
+
+    setLaunchingJobId(jobId);
+    try {
+      const job = await apiRequest<Job>("/jobs/" + jobId + "/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          quota_remaining_hours: remaining,
+          quota_confirmed: quotaConfirmed,
+          private_upload_confirmed: privateUploadConfirmed,
+          model_terms_confirmed: modelTermsConfirmed
+        })
+      });
+      setLaunchMessage("Kaggle accepted job " + shortId(job.id) + ". Track its progress in Recent jobs.");
+      await refresh();
+    } catch (requestError) {
+      setLaunchError(requestError instanceof Error ? requestError.message : "Unable to submit this Kaggle job.");
+    } finally {
+      setLaunchingJobId(null);
+    }
+  };
+
+  const canLaunchKaggle = Boolean(
+    kaggle?.ready &&
+    Number.isFinite(Number(quotaHours)) &&
+    Number(quotaHours) >= (kaggle?.max_run_hours ?? 3) &&
+    quotaConfirmed &&
+    privateUploadConfirmed &&
+    modelTermsConfirmed
+  );
 
   const acceptImage = (file: File | null) => {
     if (!file) return;
@@ -192,11 +275,11 @@ function App() {
 
         <div className="sidebar-bottom">
           <div className="compute-card">
-            <div className="compute-heading"><span className="status-dot muted" /> Compute provider</div>
+            <div className="compute-heading"><span className={"status-dot " + (kaggle?.ready ? "" : "muted")} /> Compute provider</div>
             <strong>Kaggle GPU</strong>
-            <span className="compute-state">Not connected</span>
+            <span className="compute-state">{kaggle?.ready ? "Account connected" : "Not connected"}</span>
             <div className="compute-divider" />
-            <p>Remote execution is locked until the integration and approval workflow are ready.</p>
+            <p>{kaggle?.ready ? "A quota and private-upload confirmation is still required per job." : "Configure Kaggle CLI credentials in the backend .env file."}</p>
           </div>
           <div className="sidebar-foot">LOCAL WORKSPACE <span>v0.1.0</span></div>
         </div>
@@ -228,9 +311,50 @@ function App() {
 
         <div className="notice">
           <span className="notice-icon">i</span>
-          <p><strong>Local-safe mode is active.</strong> Jobs are saved locally only. Kaggle GPU execution is not connected, and no notebook will run from this screen.</p>
-          <span className="locked-label">EXECUTION LOCKED</span>
+          <p><strong>Kaggle GPU is approval-gated.</strong> Jobs are saved locally first. A separate confirmation is required before the source image is uploaded privately and a Kaggle GPU notebook starts.</p>
+          <span className="locked-label">{kaggle?.ready ? "GPU READY · APPROVAL REQUIRED" : "KAGGLE NOT CONNECTED"}</span>
         </div>
+
+        <section className="panel kaggle-panel">
+          <div className="panel-heading compact">
+            <div><span className="step-number">K</span><h2>Kaggle connection & quota gate</h2></div>
+            <span className={"provider-state " + (kaggle?.ready ? "connected" : "disconnected")}>
+              <i /> {kaggle?.ready ? "ACCOUNT VERIFIED" : "NOT CONNECTED"}
+            </span>
+          </div>
+          <div className="kaggle-status-copy">
+            <div>
+              <strong>{kaggle?.ready ? "@" + kaggle.username : "Backend Kaggle CLI not ready"}</strong>
+              <p>{kaggle?.message ?? "Start the backend and configure its Kaggle credentials. No token is sent to the browser."}</p>
+              {kaggle?.cli_version && <small>{kaggle.cli_version}</small>}
+            </div>
+            <a href="https://www.kaggle.com/settings/api" target="_blank" rel="noreferrer">Kaggle API settings ↗</a>
+          </div>
+          <div className="kaggle-confirm-grid">
+            <label className="setting-field quota-field">
+              <span>Remaining GPU quota (hours)</span>
+              <input type="number" min={kaggle?.max_run_hours ?? 3} max="168" step="0.1" value={quotaHours} onChange={(event) => setQuotaHours(event.target.value)} />
+              <small>Check your current quota in Kaggle first. The worker timeout is {kaggle?.max_run_hours ?? 3} hours.</small>
+            </label>
+            <label className="confirm-check">
+              <input type="checkbox" checked={quotaConfirmed} onChange={(event) => setQuotaConfirmed(event.target.checked)} />
+              <span>I checked the current GPU quota in my Kaggle account and confirm the value above.</span>
+            </label>
+            <label className="confirm-check">
+              <input type="checkbox" checked={privateUploadConfirmed} onChange={(event) => setPrivateUploadConfirmed(event.target.checked)} />
+              <span>I allow this job's source image/settings to be uploaded to a private Kaggle dataset for this run.</span>
+            </label>
+            <label className="confirm-check">
+              <input type="checkbox" checked={modelTermsConfirmed} onChange={(event) => setModelTermsConfirmed(event.target.checked)} />
+              <span>I accept the <a href="https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt" target="_blank" rel="noreferrer">SVD-XT model terms</a> and applicable Stability AI use/licensing requirements.</span>
+            </label>
+          </div>
+          {(launchError || launchMessage) && <div className={"form-message " + (launchError ? "is-error" : "is-success")} role="status">{launchError || launchMessage}</div>}
+          <div className="kaggle-panel-foot">
+            <span>Quota is manually confirmed from Kaggle UI; the CLI does not expose remaining GPU hours.</span>
+            <button type="button" className="refresh-button" onClick={() => void refreshKaggle()}>↻ Check connection</button>
+          </div>
+        </section>
 
         <section className="workspace-grid">
           <form className="panel create-panel" onSubmit={handleSubmit}>
@@ -340,7 +464,7 @@ function App() {
                 <div><span className="queue-icon">◌</span><div><strong>{runningJobs}</strong><small>Running</small></div></div>
                 <div><span className="queue-icon">▶</span><div><strong>{readyJobs}</strong><small>MP4 outputs</small></div></div>
               </div>
-              <div className="queue-footer"><span className="status-dot muted" /> Remote queue unavailable <b>·</b> Local history active</div>
+              <div className="queue-footer"><span className={"status-dot " + (kaggle?.ready ? "" : "muted")} /> {kaggle?.ready ? "Kaggle account verified" : "Kaggle not connected"} <b>·</b> Local history active</div>
             </section>
           </div>
         </section>
@@ -359,7 +483,16 @@ function App() {
             </div>
           ) : (
             <div className="job-list">
-              {jobs.map((job) => <JobRow key={job.id} job={job} />)}
+              {jobs.map((job) => (
+                <JobRow
+                  key={job.id}
+                  job={job}
+                  providerReady={Boolean(kaggle?.ready)}
+                  canLaunch={canLaunchKaggle}
+                  launching={launchingJobId === job.id}
+                  onRun={() => void handleRunKaggle(job.id)}
+                />
+              ))}
             </div>
           )}
         </section>
@@ -370,7 +503,19 @@ function App() {
   );
 }
 
-function JobRow({ job }: { job: Job }) {
+function JobRow({
+  job,
+  providerReady,
+  canLaunch,
+  launching,
+  onRun
+}: {
+  job: Job;
+  providerReady: boolean;
+  canLaunch: boolean;
+  launching: boolean;
+  onRun: () => void;
+}) {
   const [logs, setLogs] = useState<LogEntry[] | null>(null);
   const [showLogs, setShowLogs] = useState(false);
   const [logsError, setLogsError] = useState("");
@@ -406,6 +551,17 @@ function JobRow({ job }: { job: Job }) {
         </div>
         <div className={"job-status status-" + job.status}><i />{statusLabel}</div>
         <div className="job-actions">
+          {job.status === "awaiting_approval" && (
+            <button
+              type="button"
+              className="run-kaggle-button"
+              disabled={!providerReady || !canLaunch || launching}
+              title={!providerReady ? "Configure the Kaggle CLI first" : !canLaunch ? "Complete the quota and consent checks above" : "Submit this job to Kaggle GPU"}
+              onClick={onRun}
+            >
+              {launching ? "Submitting..." : "Run on Kaggle ↗"}
+            </button>
+          )}
           <button type="button" onClick={() => void toggleLogs()}>{showLogs ? "Hide logs" : "Logs"}</button>
         </div>
       </div>
