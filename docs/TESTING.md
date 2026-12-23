@@ -46,6 +46,15 @@ The build script runs TypeScript checking before Vite production bundling.
 6. Confirm no Kaggle notebook is submitted and no MP4 is shown for a job without verified output.
 7. Verify API docs at http://127.0.0.1:8000/docs.
 
-## Explicitly not verified
+## Verified hosted CI
 
-No local Windows shell is available through the GitHub connector. The execution container could not resolve github.com during a clone attempt. Package installation, pytest, npm build, browser rendering, and MP4 integrity checks therefore remain unexecuted.
+GitHub Actions run 51262740180 on commit 34f5e3f613805aa1f923f433c8b0770d51510775:
+- Backend: 7 passed in 0.41s using Python 3.12 and httpx2.
+- Frontend: TypeScript check and Vite production build passed using Node 22.
+- npm audit: 0 vulnerabilities.
+
+Pull request run 51262743828 also reports both jobs successful.
+
+## Not yet verified
+
+The connector does not expose the user's Windows shell/filesystem, and the execution container could not resolve github.com during a local clone attempt. Manual local browser interaction, full UI/API E2E, Kaggle integration, SVD-XT inference, and real MP4 integrity/playback/download remain untested.
