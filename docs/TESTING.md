@@ -20,10 +20,10 @@ Coverage:
 - Upload is persisted and appears in history/detail.
 - Job log endpoint returns the local-only audit entry.
 - Invalid image bytes and mismatched content type are rejected.
-- Blank prompts are rejected.
+- Optional job notes may be empty; notes remain metadata only.
 - Missing job/video/download resources return 404.
 - Existing SQLite database schema is migrated with the progress column.
-- Browser upload/job creation requests from untrusted Origin headers are rejected.
+- Browser upload/job creation requests from untrusted Origin headers are rejected with 403.
 
 ## Frontend
 
@@ -51,19 +51,16 @@ The test uses a temporary .e2e-storage directory and never connects to Kaggle.
 
 ## Verified hosted CI
 
-GitHub Actions push run 51263276747 on commit e053b16e015fa075e30c53236e4df24a439966a6:
-- Backend: 7 tests passed using Python 3.12 and httpx2.
-- Frontend: TypeScript check and Vite 8.4.5 production build passed using Node 22.
-- Browser/API E2E: 1 Playwright Chromium test passed in 3.1s.
-- All three jobs completed successfully.
-- npm audit: 0 vulnerabilities.
-
-These were hosted CPU-only GitHub Actions checks.
+GitHub Actions push run 51264260004 on commit 7ee319479f9d6d0bc5e05cb4dcc059a1268278e5:
+- Backend: 8 tests passed in 0.51s using Python 3.12.
+- Frontend: TypeScript check and Vite production build passed.
+- Browser/API E2E: 1 Playwright Chromium test passed in 2.3s.
+- All three jobs completed successfully on hosted CPU-only GitHub Actions runners.
 
 ## Not yet verified
 
 - Manual browser interaction on the user's Windows PC.
-- Kaggle authentication, quota check, notebook execution, and output retrieval.
+- Kaggle authentication, quota check, notebook submission, and output retrieval.
 - SVD-XT inference.
 - Generation and integrity/decode validation of a real MP4.
 - Playback and download of an SVD-XT-generated MP4.
