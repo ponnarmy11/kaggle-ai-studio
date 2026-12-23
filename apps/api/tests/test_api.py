@@ -135,3 +135,15 @@ def test_adds_progress_column_to_existing_database(tmp_path):
     with sqlite3.connect(database) as connection:
         columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
     assert "progress" in columns
+
+
+
+def test_rejects_untrusted_browser_origin(tmp_path):
+    client = make_client(tmp_path)
+    response = client.post(
+        "/api/v1/jobs",
+        headers={"Origin": "https://untrusted.example"},
+        data={"prompt": ""},
+        files={"source_image": ("scene.png", PNG_BYTES, "image/png")},
+    )
+    assert response.status_code == 403
