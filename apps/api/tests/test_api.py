@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.main import create_app
+from app.kaggle_runner import MAX_RUN_HOURS, parse_kernel_status, validate_run_confirmation
 
 
 def valid_png() -> bytes:
@@ -135,6 +136,10 @@ def test_adds_progress_column_to_existing_database(tmp_path):
     with sqlite3.connect(database) as connection:
         columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
     assert "progress" in columns
+    assert "provider" in columns
+    assert "kaggle_kernel_ref" in columns
+    assert "kaggle_dataset_ref" in columns
+    assert "quota_remaining_hours" in columns
 
 
 
@@ -147,3 +152,107 @@ def test_rejects_untrusted_browser_origin(tmp_path):
         files={"source_image": ("scene.png", PNG_BYTES, "image/png")},
     )
     assert response.status_code == 403
+
+
+
+def test_kaggle_status_does_not_expose_credentials_when_cli_is_missing(tmp_path):
+    client = make_client(tmp_path)
+    client.app.state.kaggle_runner.cli = "kaggle-cli-that-does-not-exist-for-test"
+
+    response = client.get("/api/v1/providers/kaggle/status")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["provider"] == "kaggle"
+    assert payload["ready"] is False
+    assert payload["quota_check"] == "manual_required"
+    assert "token" not in payload
+    assert "secret" not in payload
+
+
+def test_kaggle_run_rejects_insufficient_manual_quota(tmp_path):
+    client = make_client(tmp_path)
+    created = client.post(
+        "/api/v1/jobs",
+        data={"prompt": "smoke"},
+        files={"source_image": ("scene.png", PNG_BYTES, "image/png")},
+    )
+    job_id = created.json()["id"]
+
+    response = client.post(
+        f"/api/v1/jobs/{job_id}/run",
+        json={
+            "quota_remaining_hours": MAX_RUN_HOURS - 0.1,
+            "quota_confirmed": True,
+            "private_upload_confirmed": True,
+            "model_terms_confirmed": True,
+        },
+    )
+
+    assert response.status_code == 422
+    assert "At least" in response.json()["detail"]
+    assert client.get(f"/api/v1/jobs/{job_id}").json()["status"] == "awaiting_approval"
+
+
+def test_kaggle_run_requires_all_explicit_confirmations(tmp_path):
+    client = make_client(tmp_path)
+    created = client.post(
+        "/api/v1/jobs",
+        data={"prompt": ""},
+        files={"source_image": ("scene.png", PNG_BYTES, "image/png")},
+    )
+    job_id = created.json()["id"]
+
+    response = client.post(
+        f"/api/v1/jobs/{job_id}/run",
+        json={
+            "quota_remaining_hours": MAX_RUN_HOURS,
+            "quota_confirmed": True,
+            "private_upload_confirmed": False,
+            "model_terms_confirmed": True,
+        },
+    )
+
+    assert response.status_code == 422
+    assert "private Kaggle dataset" in response.json()["detail"]
+    assert client.get(f"/api/v1/jobs/{job_id}").json()["status"] == "awaiting_approval"
+
+
+def test_kaggle_run_needs_authenticated_cli_before_submission(tmp_path):
+    client = make_client(tmp_path)
+    client.app.state.kaggle_runner.cli = "kaggle-cli-that-does-not-exist-for-test"
+    created = client.post(
+        "/api/v1/jobs",
+        data={"prompt": ""},
+        files={"source_image": ("scene.png", PNG_BYTES, "image/png")},
+    )
+    job_id = created.json()["id"]
+
+    response = client.post(
+        f"/api/v1/jobs/{job_id}/run",
+        json={
+            "quota_remaining_hours": MAX_RUN_HOURS,
+            "quota_confirmed": True,
+            "private_upload_confirmed": True,
+            "model_terms_confirmed": True,
+        },
+    )
+
+    assert response.status_code == 503
+    assert client.get(f"/api/v1/jobs/{job_id}").json()["status"] == "awaiting_approval"
+
+
+def test_kaggle_status_parser_handles_supported_states():
+    assert parse_kernel_status("KernelWorkerStatus.RUNNING") == "running"
+    assert parse_kernel_status("KernelWorkerStatus.QUEUED") == "running"
+    assert parse_kernel_status("KernelWorkerStatus.COMPLETE") == "succeeded"
+    assert parse_kernel_status("KernelWorkerStatus.ERROR") == "failed"
+    assert parse_kernel_status("unrecognized output") is None
+
+
+def test_run_confirmation_helper_requires_three_hours_and_three_consents():
+    assert validate_run_confirmation(2.99, True, True, True) is not None
+    assert validate_run_confirmation(3.0, False, True, True) is not None
+    assert validate_run_confirmation(3.0, True, False, True) is not None
+    assert validate_run_confirmation(3.0, True, True, False) is not None
+    assert validate_run_confirmation(3.0, True, True, True) is None
