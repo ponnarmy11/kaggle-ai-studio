@@ -21,9 +21,13 @@
 
 ## Verification
 
-- Previous full integration source revision passed 16 backend tests, frontend TypeScript/Vite build, and one Chromium browser/API E2E test on hosted CPU-only CI.
-- Additional MP4 endpoint, run-delegation and video/download browser tests have been added; their fresh CI result is pending.
-- No Kaggle credential or account quota was available, so no remote notebook, GPU inference or real MP4 generation has been run.
+Latest GitHub Actions run **51271466227** on commit `b076f9631691d83c99f658a2891cd859c3598872`:
+- Backend: **20 tests passed in 0.56s**.
+- Frontend: TypeScript check and Vite production build passed.
+- Browser/API: **2 Playwright Chromium tests passed in 3.6s**.
+- All three hosted CPU-only jobs passed.
+
+The test suite covers live quota JSON parsing and fail-closed submission gates with mocked account data, MP4 endpoint responses, and browser video/download wiring. No Kaggle credential was available, so no live account authentication, remote notebook, GPU inference or real MP4 generation has been run.
 
 ## Remaining runtime acceptance
 
