@@ -331,7 +331,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app = FastAPI(
         title="Kaggle AI Studio API",
         version="0.1.0",
-        description="Local-safe job management API. Remote execution is disabled.",
+        description="Local job management with separately approved Kaggle GPU execution.",
     )
     app.state.store = JobStore(data_dir)
     app.state.kaggle_runner = KaggleRunner(app.state.store, data_dir)
