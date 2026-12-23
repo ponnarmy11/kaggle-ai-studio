@@ -58,6 +58,13 @@ Frontend, from apps/web:
 npm run build
 ```
 
+Browser/API end-to-end, from apps/web:
+
+```powershell
+npx playwright install chromium
+npm run test:e2e
+```
+
 ## Safety
 
 - The API and Vite development server bind to loopback.
