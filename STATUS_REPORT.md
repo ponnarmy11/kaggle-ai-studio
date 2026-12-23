@@ -11,37 +11,45 @@ Updated: 2026-12-23
 
 ## Current work branch
 
-- Branch: feat/local-platform-foundation
-- Latest work is isolated from main; it has not been merged.
+- Branch: feat/local-platform-foundation.
+- Draft PR: #1 to main.
+- Work is isolated on this branch; main has not been modified or merged.
 
-## Implemented in source (not yet runtime-verified)
+## Implemented in source
 
 - [x] Standalone React + TypeScript + Vite browser workspace.
 - [x] FastAPI backend and SQLite job metadata/log persistence.
 - [x] Source-image upload with Pillow decode/format validation, 10 MiB and 40 MP limits.
-- [x] Local job creation, history, detail, and log APIs.
-- [x] Safe output routes that only serve registered .mp4 files for succeeded jobs.
+- [x] Local job creation, history, detail, logs, and initial progress metadata.
+- [x] Safe output routes that require succeeded status and an .mp4 file under managed outputs.
 - [x] UI source for job creation, image preview/drop, job history, log display, and conditional MP4 playback/download.
 - [x] API, architecture, testing, Kaggle workflow, README, changelog, progress, and status documentation.
+- [x] CPU-only GitHub Actions workflow.
 - [x] Remote execution disabled; no notebook-submit/run endpoint exists.
 
-## Verification status
+## Verified CI evidence
 
-- [ ] Python pytest executed in the project runtime.
-- [ ] Frontend TypeScript check and production build executed.
-- [ ] Browser/API integration exercised.
-- [ ] MP4 container integrity checked with ffprobe or equivalent.
-- [ ] Actual SVD-XT inference completed.
+GitHub Actions run 51262740180 on commit 34f5e3f613805aa1f923f433c8b0770d51510775:
+- Backend: 7 passed in 0.41s using Python 3.12 and httpx2.
+- Frontend: TypeScript check and Vite 8.4.5 production build succeeded.
+- npm audit: 0 vulnerabilities.
+- Pull-request validation run 51262743828: both jobs succeeded.
 
-The GitHub connector can read and write repository content but does not expose the user's Windows terminal. A local clone/build attempt from this execution environment failed because it could not resolve github.com (network/DNS unavailable). Therefore no test or build is marked passed.
+These are hosted CPU-only CI checks. They do not prove browser manual testing, Kaggle execution, model inference, or MP4 playback.
 
-## Blocked / not implemented
+## Not yet verified / not implemented
 
+- Browser manual interaction and full UI/API E2E test.
 - Kaggle account authentication and account-specific GPU quota check.
 - Controlled Kaggle notebook save/submit/status/output adapter.
 - SVD-XT model loading and inference workflow.
-- Output retrieval, actual MP4 validation, and successful job state transitions.
+- Output retrieval, MP4 container/decode validation, and real successful job transitions.
+- Real MP4 generation, browser playback of a generated file, and download.
 - Public deployment.
+
+## Environment blocker
+
+The GitHub connector does not expose the user's Windows filesystem or terminal. A local clone attempt from the current execution environment failed because github.com DNS/network resolution was unavailable. The repository was therefore developed through GitHub repository operations and verified using hosted GitHub Actions.
 
 ## Approval required
 
