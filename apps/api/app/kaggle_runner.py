@@ -31,6 +31,51 @@ def parse_kernel_status(output: str) -> str | None:
     return None
 
 
+def _hours(value: Any) -> float | None:
+    if isinstance(value, (int, float)) and math.isfinite(float(value)):
+        return float(value)
+    if not isinstance(value, str):
+        return None
+    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*h\s*", value, re.IGNORECASE)
+    if not match:
+        return None
+    result = float(match.group(1))
+    return result if math.isfinite(result) else None
+
+
+def parse_kaggle_quota(output: str) -> dict[str, Any] | None:
+    """Parse structured output from the Kaggle quota command."""
+    try:
+        payload = json.loads(output)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if isinstance(payload, dict):
+        rows = payload.get("items") or payload.get("data") or [payload]
+    elif isinstance(payload, list):
+        rows = payload
+    else:
+        return None
+    if not isinstance(rows, list):
+        return None
+    gpu = next(
+        (row for row in rows if isinstance(row, dict) and str(row.get("resource", "")).upper() == "GPU"),
+        None,
+    )
+    if gpu is None:
+        return None
+    remaining = _hours(gpu.get("remaining"))
+    used = _hours(gpu.get("used"))
+    total = _hours(gpu.get("total"))
+    if remaining is None or used is None or total is None:
+        return None
+    return {
+        "gpu_quota_remaining_hours": remaining,
+        "gpu_quota_used_hours": used,
+        "gpu_quota_total_hours": total,
+        "quota_refresh_at": gpu.get("refreshAt") or gpu.get("refresh_at"),
+    }
+
+
 def validate_run_confirmation(
     quota_remaining_hours: float,
     quota_confirmed: bool,
@@ -89,18 +134,29 @@ class KaggleRunner:
                 capture_output=True, text=True, timeout=45, check=False,
                 env=os.environ.copy(),
             )
+            quota_result = subprocess.run(
+                [cli_path, "quota", "--format", "json"],
+                capture_output=True, text=True, timeout=45, check=False,
+                env=os.environ.copy(),
+            )
         except (OSError, subprocess.TimeoutExpired):
-            return self._status_result(False, True, "Kaggle CLI could not complete the account connection check.")
+            return self._status_result(False, True, "Kaggle CLI could not complete the account/quota check.")
 
-        ready = auth.returncode == 0
-        result = self._status_result(
-            ready,
-            True,
-            "Kaggle account connection verified. Check remaining GPU quota in Kaggle before each run."
-            if ready else "Kaggle CLI is installed, but account authentication failed. Use kaggle auth login or KAGGLE_API_TOKEN.",
+        authenticated = auth.returncode == 0
+        quota = parse_kaggle_quota(quota_result.stdout) if quota_result.returncode == 0 else None
+        ready = authenticated and quota is not None
+        message = (
+            "Kaggle account and live GPU quota verified."
+            if ready else
+            "Kaggle account authentication or live GPU quota lookup failed. Check Kaggle CLI credentials and run kaggle quota --format json in the backend terminal."
         )
+        result = self._status_result(ready, True, message)
+        result["authenticated"] = authenticated
         result["username"] = self.username
         result["cli_version"] = (version.stdout or version.stderr).strip()[:80] if version.returncode == 0 else "unknown"
+        result["quota_available"] = quota is not None
+        if quota:
+            result.update(quota)
         return result
 
     @staticmethod
@@ -111,7 +167,12 @@ class KaggleRunner:
             "authenticated": ready,
             "cli_available": cli_available,
             "username": None,
-            "quota_check": "manual_required",
+            "quota_check": "live_cli",
+            "quota_available": False,
+            "gpu_quota_remaining_hours": None,
+            "gpu_quota_used_hours": None,
+            "gpu_quota_total_hours": None,
+            "quota_refresh_at": None,
             "max_run_hours": MAX_RUN_HOURS,
             "message": message,
         }
