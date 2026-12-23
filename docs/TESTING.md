@@ -36,6 +36,20 @@ npm run build
 
 The build script runs TypeScript checking before Vite production bundling.
 
+## Browser/API end-to-end test
+
+The Playwright test starts a real local FastAPI process and the Vite development server, launches Chromium, uploads a generated PNG fixture through the UI, creates a local job, and reads its job log.
+
+Install Chromium once:
+
+```powershell
+cd apps/web
+npx playwright install chromium
+npm run test:e2e
+```
+
+The test uses a temporary .e2e-storage directory and never connects to Kaggle. It is also part of the CPU-only GitHub Actions workflow.
+
 ## Manual local integration
 
 1. Start FastAPI on 127.0.0.1:8000.
@@ -57,4 +71,4 @@ Pull request run 51262743828 also reports both jobs successful.
 
 ## Not yet verified
 
-The connector does not expose the user's Windows shell/filesystem, and the execution container could not resolve github.com during a local clone attempt. Manual local browser interaction, full UI/API E2E, Kaggle integration, SVD-XT inference, and real MP4 integrity/playback/download remain untested.
+The connector does not expose the user's Windows shell/filesystem, and the execution container could not resolve github.com during a local clone attempt. Manual local browser interaction, Kaggle integration, SVD-XT inference, and real MP4 integrity/playback/download remain untested. The automated Playwright browser/API test has been added; its first CI run is pending.
