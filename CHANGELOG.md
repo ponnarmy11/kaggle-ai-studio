@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## Unreleased — foundation branch
 
-- Established the standalone React/Vite + FastAPI project structure.
-- Added local SQLite-backed video job metadata and logs.
-- Added source image upload validation.
-- Added local-safe API endpoints for health, configuration, job creation, history, detail, and logs.
-- Added architecture, API, and testing documentation.
-- Remote Kaggle execution and SVD-XT inference remain disabled and unimplemented.
+- Added standalone React/Vite/TypeScript browser workspace.
+- Added FastAPI backend and local SQLite job metadata/logs.
+- Added validated JPEG/PNG/WebP uploads with size and pixel-count limits.
+- Added local job create/list/detail/log endpoints and initial progress metadata.
+- Added job history with inline logs and conditional MP4 preview/download UI.
+- Added output route guards requiring succeeded status and an output .mp4 file inside the managed outputs directory.
+- Added architecture, API, testing, and Kaggle CLI safety documentation.
+- Kaggle remote execution, SVD-XT inference, and real MP4 production are not implemented.
