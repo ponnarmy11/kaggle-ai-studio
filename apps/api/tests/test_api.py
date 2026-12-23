@@ -1,3 +1,4 @@
+import sqlite3
 from io import BytesIO
 
 from fastapi.testclient import TestClient
@@ -51,6 +52,7 @@ def test_create_job_persists_valid_image_job_and_log(tmp_path):
     job = response.json()
     assert job["status"] == "awaiting_approval"
     assert job["output_available"] is False
+    assert job["progress"] == 0
     assert job["video_url"] is None
     assert len(list((tmp_path / "uploads").iterdir())) == 1
 
@@ -103,3 +105,32 @@ def test_job_and_video_routes_handle_missing_resources(tmp_path):
     assert client.get("/api/v1/jobs/does-not-exist").status_code == 404
     assert client.get("/api/v1/jobs/does-not-exist/video").status_code == 404
     assert client.get("/api/v1/jobs/does-not-exist/download").status_code == 404
+
+
+
+def test_adds_progress_column_to_existing_database(tmp_path):
+    database = tmp_path / "jobs.sqlite3"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """
+            CREATE TABLE jobs (
+                id TEXT PRIMARY KEY,
+                prompt TEXT NOT NULL,
+                status TEXT NOT NULL,
+                model TEXT NOT NULL,
+                source_image_path TEXT NOT NULL,
+                output_path TEXT,
+                seed INTEGER NOT NULL,
+                motion_bucket_id INTEGER NOT NULL,
+                fps INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                error_message TEXT
+            )
+            """
+        )
+    client = make_client(tmp_path)
+    assert client.get("/api/v1/jobs").status_code == 200
+    with sqlite3.connect(database) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
+    assert "progress" in columns
