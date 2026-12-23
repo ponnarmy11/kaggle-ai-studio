@@ -12,7 +12,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
@@ -292,12 +292,17 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
 
     @app.post("/api/v1/jobs", status_code=201)
     async def create_job(
+        request: Request,
         source_image: Annotated[UploadFile, File()],
         prompt: Annotated[str, Form()] = "",
         seed: Annotated[int, Form()] = 42,
         motion_bucket_id: Annotated[int, Form()] = 127,
         fps: Annotated[int, Form()] = 7,
     ) -> dict[str, Any]:
+        request_origin = request.headers.get("origin")
+        if request_origin and request_origin not in origins:
+            raise HTTPException(status_code=403, detail="Untrusted browser origin.")
+
         cleaned_prompt = prompt.strip()
         if len(cleaned_prompt) > 500:
             raise HTTPException(status_code=422, detail="Prompt must be 500 characters or fewer.")
