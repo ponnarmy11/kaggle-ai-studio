@@ -10,6 +10,7 @@ test("user can create a local image-to-video job and read its logs", async ({ pa
 
   await expect(page).toHaveTitle("Kaggle AI Studio");
   await expect(page.getByRole("heading", { name: /Turn a still into motion/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Kaggle connection & quota gate" })).toBeVisible();
   await expect(page.getByText("API connected")).toBeVisible();
 
   await page.locator("#prompt").fill("Playwright local job smoke test");
@@ -26,9 +27,76 @@ test("user can create a local image-to-video job and read its logs", async ({ pa
   await expect(job).toBeVisible();
   await expect(job.locator(".job-status")).toContainText("awaiting approval");
   await expect(job.locator(".job-footnote")).toContainText("No verified MP4 output");
+  await expect(job.getByRole("button", { name: /Run on Kaggle/ })).toBeDisabled();
 
   await job.getByRole("button", { name: "Logs" }).click();
   await expect(job.locator(".job-logs")).toContainText(
     "Kaggle execution is disabled; no remote job was submitted."
   );
+});
+
+
+test("verified MP4 jobs expose the video player and download link", async ({ page }) => {
+  const jobId = "12345678-1234-1234-1234-123456789abc";
+  const now = new Date().toISOString();
+  await page.route("**/api/v1/health", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ status: "ok", provider: "kaggle-gated", execution_enabled: false })
+  }));
+  await page.route("**/api/v1/providers/kaggle/status", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      provider: "kaggle",
+      ready: false,
+      authenticated: false,
+      cli_available: false,
+      username: null,
+      quota_check: "manual_required",
+      max_run_hours: 3,
+      message: "Test provider unavailable"
+    })
+  }));
+  await page.route("**/api/v1/jobs?limit=50", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      count: 1,
+      items: [{
+        id: jobId,
+        prompt: "Verified MP4 playback test",
+        status: "succeeded",
+        progress: 100,
+        model: "stabilityai/stable-video-diffusion-img2vid-xt",
+        seed: 42,
+        motion_bucket_id: 127,
+        fps: 7,
+        created_at: now,
+        updated_at: now,
+        error_message: null,
+        output_available: true,
+        video_url: "/api/v1/jobs/" + jobId + "/video",
+        download_url: "/api/v1/jobs/" + jobId + "/download"
+      }]
+    })
+  }));
+  await page.route("**/api/v1/jobs/" + jobId + "/video", route => route.fulfill({
+    status: 200,
+    contentType: "video/mp4",
+    body: Buffer.from("000000186674797069736f6d", "hex")
+  }));
+
+  await page.goto("/");
+  const job = page.locator(".job-card").filter({ hasText: "Verified MP4 playback test" });
+  await expect(job).toBeVisible();
+  await expect(job.locator("video")).toBeVisible();
+  await expect(job.getByRole("link", { name: /Download MP4/ })).toHaveAttribute(
+    "href", "/api/v1/jobs/" + jobId + "/download"
+  );
+
+  const downloadPromise = page.waitForEvent("download");
+  await job.getByRole("link", { name: /Download MP4/ }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe(jobId + ".mp4");
 });
