@@ -12,7 +12,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Annotated, Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from .kaggle_runner import KaggleRunner, validate_run_confirmation, MAX_RUN_HOURS
 
@@ -307,7 +307,6 @@ class JobStore:
 
 
 class RunConfirmation(BaseModel):
-    quota_remaining_hours: float = Field(ge=0, le=168)
     quota_confirmed: bool = False
     private_upload_confirmed: bool = False
     model_terms_confirmed: bool = False
@@ -442,8 +441,13 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         if not app.state.store.get_source_image_path(job_id):
             raise HTTPException(status_code=409, detail="The saved source image is missing.")
 
+        provider = app.state.kaggle_runner.status()
+        if not provider["ready"]:
+            raise HTTPException(status_code=503, detail=provider["message"])
+
+        live_quota_hours = provider.get("gpu_quota_remaining_hours")
         confirmation_error = validate_run_confirmation(
-            confirmation.quota_remaining_hours,
+            live_quota_hours if live_quota_hours is not None else float("nan"),
             confirmation.quota_confirmed,
             confirmation.private_upload_confirmed,
             confirmation.model_terms_confirmed,
@@ -451,25 +455,21 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         if confirmation_error:
             raise HTTPException(status_code=422, detail=confirmation_error)
 
-        provider = app.state.kaggle_runner.status()
-        if not provider["ready"]:
-            raise HTTPException(status_code=503, detail=provider["message"])
-
         app.state.store.update_job(
             job_id,
             status="submitting",
             progress=1,
             provider="kaggle",
-            quota_remaining_hours=confirmation.quota_remaining_hours,
+            quota_remaining_hours=live_quota_hours,
         )
         app.state.store.add_log(
             job_id,
             "warning",
-            f"User confirmed at least {MAX_RUN_HOURS:.0f} GPU quota hours, private image transfer, and model terms.",
+            f"User approved run with {live_quota_hours:.2f} live GPU quota hours remaining; private image transfer and model terms also confirmed.",
         )
         started, message = app.state.kaggle_runner.start(
             app.state.store.get_job(job_id),
-            confirmation.quota_remaining_hours,
+            live_quota_hours,
         )
         if not started:
             app.state.store.update_job(job_id, status="awaiting_approval", progress=0)
