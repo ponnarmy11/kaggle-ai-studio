@@ -14,17 +14,18 @@
 - Reviewed the official Kaggle CLI workflow: notebook push runs by default; --no-run saves a notebook version without executing it. Remote execution remains unimplemented and disabled.
 - Added SQLite connection cleanup and migration for the progress column.
 - Added CPU-only GitHub Actions for backend tests and frontend build.
-- Added Playwright Chromium browser/API end-to-end coverage: load UI, confirm API connection, upload PNG, create local job, inspect history/status, and open logs. CI job has been added; first run pending.
+- Added Playwright Chromium browser/API end-to-end coverage: load UI, confirm API connection, upload PNG, create local job, inspect history/status, and open logs.
 - Updated test tooling to Starlette's supported httpx2 transport and updated GitHub Actions to current Node 24-compatible major versions.
 
 ## Verification
 
-- GitHub Actions push run 51262740180 on commit 34f5e3f613805aa1f923f433c8b0770d51510775:
-  - Backend: 7 passed in 0.41s, no test warning.
-  - Frontend: tsc --noEmit and Vite 8.4.5 production build passed.
-  - npm audit: 0 vulnerabilities.
-- GitHub Actions pull request run 51262743828: both backend and frontend jobs passed.
-- These checks ran on hosted CPU runners. They are not browser E2E, Kaggle, or MP4-generation evidence.
+- GitHub Actions push run 51263276747 on commit e053b16e015fa075e30c53236e4df24a439966a6:
+  - Backend: 7 tests passed.
+  - Frontend: TypeScript check and Vite 8.4.5 production build passed.
+  - Browser/API E2E: 1 Chromium test passed in 3.1s; UI connected to FastAPI, uploaded a PNG, created a local job, and read its logs.
+  - All three hosted CPU-only CI jobs passed.
+- npm audit: 0 vulnerabilities.
+- These checks do not cover Kaggle, SVD-XT inference, a real MP4 output, or the user's local Windows setup.
 
 ## Blockers and not done
 
@@ -36,7 +37,6 @@
 
 ## Next engineering milestones
 
-1. Verify the first Playwright browser/API end-to-end workflow result and fix any failures.
-2. Implement the Kaggle adapter and account-quota/approval gate.
-3. Add SVD-XT inference notebook and output transfer.
-4. Validate an actual MP4 file before marking a job succeeded.
+1. Add the gated Kaggle adapter and account-quota/approval policy.
+2. Add the SVD-XT inference notebook and controlled output transfer.
+3. Validate an actual MP4 file before marking a job succeeded.
