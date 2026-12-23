@@ -258,7 +258,7 @@ class KaggleRunner:
                 try:
                     remote_status = self._command(["kernels", "status", kernel_ref], timeout=60)
                     remote_state = parse_kernel_status(
-                        self._safe_output((remote_status.stdout or "") + "\\n" + (remote_status.stderr or ""))
+                        self._safe_output((remote_status.stdout or "") + "\n" + (remote_status.stderr or ""))
                     )
                     if remote_state == "running":
                         self.store.add_log(
