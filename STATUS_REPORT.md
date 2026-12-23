@@ -25,6 +25,7 @@ Updated: 2026-12-23
 - [x] UI source for job creation, image preview/drop, job history, log display, and conditional MP4 playback/download.
 - [x] API, architecture, testing, Kaggle workflow, README, changelog, progress, and status documentation.
 - [x] CPU-only GitHub Actions workflow.
+- [x] Playwright Chromium browser/API end-to-end test source and CI job added.
 - [x] Remote execution disabled; no notebook-submit/run endpoint exists.
 
 ## Verified CI evidence
@@ -39,7 +40,7 @@ These are hosted CPU-only CI checks. They do not prove browser manual testing, K
 
 ## Not yet verified / not implemented
 
-- Browser manual interaction and full UI/API E2E test.
+- First Playwright browser/API E2E workflow result (workflow was just added; run pending).
 - Kaggle account authentication and account-specific GPU quota check.
 - Controlled Kaggle notebook save/submit/status/output adapter.
 - SVD-XT model loading and inference workflow.
