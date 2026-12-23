@@ -23,6 +23,7 @@ Coverage:
 - Blank prompts are rejected.
 - Missing job/video/download resources return 404.
 - Existing SQLite database schema is migrated with the progress column.
+- Browser upload/job creation requests from untrusted Origin headers are rejected.
 
 ## Frontend
 
