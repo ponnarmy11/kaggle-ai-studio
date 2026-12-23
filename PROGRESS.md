@@ -4,27 +4,38 @@
 
 - Inspected the GitHub repository, branches, initial commit, root tree, and README.
 - Confirmed the initial tree had only README.md and no application code or prior test evidence.
-- Created the isolated branch feat/local-platform-foundation; main remains unchanged.
+- Created isolated branch feat/local-platform-foundation; main remains unchanged.
 - Selected React + TypeScript + Vite for the browser UI and FastAPI for the backend.
 - Chose SQLite for local persistent job metadata and logs.
-- Implemented local job creation and source-image validation with Pillow; jobs remain awaiting_approval and are not sent to Kaggle.
-- Added local job history/detail/log APIs, progress metadata, and safe MP4 route guards.
+- Implemented local job creation and Pillow-based source-image validation; jobs remain awaiting_approval and are not sent to Kaggle.
+- Added local job history/detail/log APIs, initial progress metadata, and managed-output route guards.
 - Added React workspace source with image preview/drop, input settings, job history, log viewer, and conditional video player/download controls.
-- Added architecture, API, testing, Kaggle workflow, and project status documentation.
-- Reviewed the official Kaggle CLI workflow: notebook push runs by default; --no-run is the documented save-without-execution option. Remote execution remains unimplemented and disabled.
-- Added explicit SQLite connection cleanup and progress-column migration for an existing local database.
+- Added architecture, API, testing, Kaggle workflow, README, status, and changelog documentation.
+- Reviewed the official Kaggle CLI workflow: notebook push runs by default; --no-run saves a notebook version without executing it. Remote execution remains unimplemented and disabled.
+- Added SQLite connection cleanup and migration for the progress column.
+- Added CPU-only GitHub Actions for backend tests and frontend build.
+- Updated test tooling to Starlette's supported httpx2 transport and updated GitHub Actions to current Node 24-compatible major versions.
 
-## Verification and blockers
+## Verification
 
-- Source changes are present on the GitHub work branch.
-- Python tests and frontend build have not run.
-- Local clone attempt failed with a DNS/network resolution error for github.com in the execution container.
-- The GitHub connector does not expose the user's D:\\Kaggle-AI-Studio Windows filesystem.
-- No Kaggle account access, quota check, notebook submission, GPU inference, real MP4 generation, or deployment has occurred.
+- GitHub Actions push run 51262740180 on commit 34f5e3f613805aa1f923f433c8b0770d51510775:
+  - Backend: 7 passed in 0.41s, no test warning.
+  - Frontend: tsc --noEmit and Vite 8.4.5 production build passed.
+  - npm audit: 0 vulnerabilities.
+- GitHub Actions pull request run 51262743828: both backend and frontend jobs passed.
+- These checks ran on hosted CPU runners. They are not browser E2E, Kaggle, or MP4-generation evidence.
+
+## Blockers and not done
+
+- No local Windows terminal or D:\\Kaggle-AI-Studio filesystem access is provided by this GitHub connector.
+- Local clone attempt in the current execution environment failed with github.com DNS/network resolution.
+- No Kaggle account authentication or account-specific GPU quota check.
+- No notebook submission, GPU inference, real MP4 generation, playback test, or public deployment.
+- No PS-AI-SO or D:\\KaggleAgent files, credentials, configurations or deployments were accessed or copied.
 
 ## Next engineering milestones
 
-1. Run backend and frontend checks from a local clone.
-2. Fix any reproducible build/test issues.
-3. Implement the Kaggle adapter with a distinct approval gate and account quota handling.
-4. Add the SVD-XT notebook/inference workflow and output verification after approval for remote compute.
+1. Run a real browser + API end-to-end test in local/CI.
+2. Implement the Kaggle adapter and account-quota/approval gate.
+3. Add SVD-XT inference notebook and output transfer.
+4. Validate an actual MP4 file before marking a job succeeded.
