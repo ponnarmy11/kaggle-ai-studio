@@ -179,7 +179,7 @@ class JobStore:
                     (
                         job_id,
                         "info",
-                        "Saved locally. Kaggle execution is disabled; no remote job was submitted.",
+                        "Saved locally. No Kaggle run was submitted; each run requires separate quota and privacy approval.",
                         now,
                     ),
                 )
@@ -349,8 +349,10 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         return {
             "status": "ok",
             "service": "kaggle-ai-studio-api",
-            "provider": "disabled",
-            "execution_enabled": False,
+            "provider": "kaggle-gated",
+            "execution_enabled": True,
+            "automatic_execution": False,
+            "manual_approval_required": True,
         }
 
     @app.get("/api/v1/config")
@@ -360,7 +362,10 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             "source_image_required": True,
             "accepted_image_types": ["image/jpeg", "image/png", "image/webp"],
             "max_upload_bytes": MAX_UPLOAD_BYTES,
-            "execution_enabled": False,
+            "execution_enabled": True,
+            "automatic_execution": False,
+            "manual_approval_required": True,
+            "max_run_hours": MAX_RUN_HOURS,
         }
 
     @app.post("/api/v1/jobs", status_code=201)
