@@ -32,7 +32,7 @@ Fields:
 
 The backend checks the image's actual format and decodability; it does not trust the supplied filename or MIME header alone.
 
-Response: 201 Created with the job resource. Initial state is awaiting_approval. This means local storage only, not Kaggle queueing.
+Response: 201 Created with the job resource, including progress=0. Initial state is awaiting_approval. This means local storage only, not Kaggle queueing. Progress remains zero until a future worker integration updates it.
 
 ## GET /jobs?limit=20
 
@@ -48,11 +48,11 @@ Returns structured log entries for the job or 404.
 
 ## GET /jobs/{job_id}/video
 
-Streams the MP4 when an output exists and has passed future validation. Returns 404 while no verified output exists.
+Streams the MP4 only when the job status is succeeded and an .mp4 file is registered inside the local outputs directory. Returns 404 otherwise. This milestone does not generate or register output files.
 
 ## GET /jobs/{job_id}/download
 
-Downloads the MP4 when an output exists and has passed future validation. Returns 404 while no verified output exists.
+Downloads the MP4 only when the job status is succeeded and an .mp4 file is registered inside the local outputs directory. Returns 404 otherwise. This milestone does not generate or register output files.
 
 ## Error format
 
