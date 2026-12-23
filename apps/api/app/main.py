@@ -292,15 +292,13 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
 
     @app.post("/api/v1/jobs", status_code=201)
     async def create_job(
-        prompt: Annotated[str, Form()],
         source_image: Annotated[UploadFile, File()],
+        prompt: Annotated[str, Form()] = "",
         seed: Annotated[int, Form()] = 42,
         motion_bucket_id: Annotated[int, Form()] = 127,
         fps: Annotated[int, Form()] = 7,
     ) -> dict[str, Any]:
         cleaned_prompt = prompt.strip()
-        if not cleaned_prompt:
-            raise HTTPException(status_code=422, detail="Prompt is required.")
         if len(cleaned_prompt) > 500:
             raise HTTPException(status_code=422, detail="Prompt must be 500 characters or fewer.")
         if not 0 <= seed <= 2_147_483_647:
