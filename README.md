@@ -1,36 +1,60 @@
 # Kaggle AI Studio
 
-A standalone web-based workspace for managing Kaggle-powered AI video workflows.
+A standalone browser application for preparing and managing image-to-video jobs, with Kaggle GPU execution as a separately approved compute provider.
 
 ## Project boundaries
 
-- This repository is independent of `PS-Ai-SO` and `D:\\KaggleAgent`.
-- Do not copy, modify, or delete files, settings, credentials, or deployments from other projects.
-- Never commit API keys, Kaggle tokens, cookies, or other secrets.
-- Do not submit, push, or execute Kaggle notebooks, or start paid/GPU workloads, without explicit user approval.
+This repository is independent. It does not depend on PS-AI-SO or D:\\KaggleAgent. No unrelated project files, credentials, configurations, or deployments are imported.
 
-## Product direction
+## Current capabilities
 
-Build a web UI with a separate backend for preparing and managing AI video jobs that use Kaggle notebook execution as an explicitly controlled compute option.
+- React + TypeScript web workspace (foundation in progress).
+- FastAPI backend with persistent SQLite job metadata.
+- Local-safe job creation and history.
+- Source-image upload validation and local storage.
+- Explicitly disabled remote execution by default.
+- Kaggle execution and SVD-XT inference are not yet connected.
 
-Planned capabilities:
-- Project and provider configuration
-- Notebook/workflow selection and validation
-- Job submission only after explicit confirmation
-- Job status, progress, logs, and failure reporting
-- Output history and downloads
+## SVD-XT input requirement
 
-## Initial roadmap
+Stable Video Diffusion XT is an image-to-video model. A source image is required; a text prompt alone is not sufficient. The official model workflow generates 25 frames at 576 × 1024. Review the model licence and intended-use terms before distribution or commercial use.
 
-1. Inspect and document requirements, constraints, and available Kaggle interfaces.
-2. Compare maintained implementation options and choose a minimal web/backend stack.
-3. Define the API contract, job lifecycle, and security model.
-4. Implement the first web UI and local backend without triggering Kaggle execution.
-5. Add integration tests and document manual verification steps.
+## Quick start
 
-## Safety defaults
+### Backend (PowerShell)
 
-- No notebook execution by default.
-- No automatic Kaggle GPU usage.
-- No secret values in logs or browser storage.
-- Explicit confirmation before remote actions that consume compute or credits.
+    cd apps/api
+    py -3.12 -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    python -m pip install -r requirements-dev.txt
+    uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+### Frontend (a second PowerShell window)
+
+    cd apps/web
+    npm install
+    npm run dev
+
+Open http://127.0.0.1:5173. The Vite development server proxies /api requests to the loopback FastAPI server.
+
+### Tests
+
+From apps/api:
+
+    python -m pytest
+
+The frontend production/type check is:
+
+    cd apps/web
+    npm run build
+
+## Safety
+
+- The API binds to loopback by default.
+- Creating a job only stores its input and metadata locally.
+- No Kaggle notebook is submitted or executed.
+- No GPU workload starts from this version.
+- Kaggle credentials must remain server-side and must never be placed in frontend code, browser storage, or logs.
+- Remote execution, paid services, and public deployment require explicit approval.
+
+See docs/ARCHITECTURE.md, docs/API_SPEC.md, docs/TESTING.md, STATUS_REPORT.md, and PROGRESS.md.
