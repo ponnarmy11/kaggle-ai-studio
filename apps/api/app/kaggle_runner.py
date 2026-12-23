@@ -254,17 +254,21 @@ class KaggleRunner:
             self.store.add_log(job_id, "error", message[:1000])
             logging.getLogger("kaggle_ai_studio").exception("Kaggle job %s failed.", job_id)
         finally:
+            remote_cleanup_safe = not kernel_push_attempted
             if kernel_push_attempted and kernel_ref:
                 try:
                     remote_status = self._command(["kernels", "status", kernel_ref], timeout=60)
                     remote_state = parse_kernel_status(
                         self._safe_output((remote_status.stdout or "") + "\n" + (remote_status.stderr or ""))
                     )
-                    if remote_state == "running":
+                    remote_cleanup_safe = (
+                        remote_status.returncode == 0 and remote_state in {"succeeded", "failed"}
+                    )
+                    if not remote_cleanup_safe:
                         self.store.add_log(
                             job_id,
                             "warning",
-                            "Kaggle still reports this kernel as queued/running. It was not deleted; review Kaggle Notebooks and remove it after it stops.",
+                            "Kaggle kernel termination could not be verified. The private kernel and its input dataset were left in Kaggle; review and delete them manually after the run stops.",
                         )
                     else:
                         deleted_kernel = self._command(["kernels", "delete", kernel_ref, "--yes"], timeout=180)
@@ -272,11 +276,17 @@ class KaggleRunner:
                         if deleted_kernel.returncode == 0:
                             self.store.add_log(job_id, "info", "Private Kaggle kernel and remote output deleted after processing.")
                         else:
-                            self.store.add_log(job_id, "warning", "Kaggle could not confirm deletion of the private kernel/output. Review Kaggle Notebooks.")
+                            remote_cleanup_safe = False
+                            self.store.add_log(job_id, "warning", "Kaggle could not confirm deletion of the private kernel/output. Review Kaggle Notebooks; the input dataset was retained.")
                 except Exception:
-                    self.store.add_log(job_id, "warning", "Private Kaggle kernel cleanup could not be verified.")
+                    remote_cleanup_safe = False
+                    self.store.add_log(
+                        job_id,
+                        "warning",
+                        "Private Kaggle kernel cleanup could not be verified. The input dataset was retained; review Kaggle Notebooks and Datasets manually.",
+                    )
 
-            if dataset_create_attempted and dataset_ref:
+            if dataset_create_attempted and dataset_ref and remote_cleanup_safe:
                 try:
                     deleted = self._command(["datasets", "delete", dataset_ref, "--yes"], timeout=180)
                     self._log_command(job_id, "Private input cleanup", deleted)
