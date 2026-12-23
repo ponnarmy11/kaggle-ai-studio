@@ -94,12 +94,21 @@ class JobStore:
                     seed INTEGER NOT NULL,
                     motion_bucket_id INTEGER NOT NULL,
                     fps INTEGER NOT NULL,
+                    progress INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     error_message TEXT
                 )
                 """
             )
+            job_columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(jobs)").fetchall()
+            }
+            if "progress" not in job_columns:
+                connection.execute(
+                    "ALTER TABLE jobs ADD COLUMN progress INTEGER NOT NULL DEFAULT 0"
+                )
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS job_logs (
@@ -184,6 +193,7 @@ class JobStore:
             "seed": row["seed"],
             "motion_bucket_id": row["motion_bucket_id"],
             "fps": row["fps"],
+            "progress": row["progress"],
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
             "error_message": row["error_message"],
