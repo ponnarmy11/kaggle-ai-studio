@@ -11,10 +11,17 @@ type JobStatus =
   | "failed"
   | "cancelled";
 
+type LogEntry = {
+  level: string;
+  message: string;
+  created_at: string;
+};
+
 type Job = {
   id: string;
   prompt: string;
   status: JobStatus;
+  progress: number;
   model: string;
   seed: number;
   motion_bucket_id: number;
@@ -206,7 +213,7 @@ function App() {
             <span className={"connection-pill " + (health ? "online" : "offline")}>
               <i /> {health ? "API connected" : "API offline"}
             </span>
-            <span className="avatar">PS</span>
+            <span className="avatar">KA</span>
           </div>
         </header>
 
@@ -236,7 +243,7 @@ function App() {
               <span className="required-label">SOURCE IMAGE REQUIRED</span>
             </div>
 
-            <label className="field-label" htmlFor="prompt">Scene direction <span>Required · up to 500 characters</span></label>
+            <label className="field-label" htmlFor="prompt">Scene direction / job notes <span>Required · up to 500 characters</span></label>
             <textarea
               id="prompt"
               value={prompt}
@@ -246,7 +253,7 @@ function App() {
               rows={3}
               required
             />
-            <div className="field-meta"><span>Keep it focused on movement and atmosphere.</span><span>{prompt.length}/500</span></div>
+            <div className="field-meta"><span>Stored with the job; SVD-XT generation is image-conditioned.</span><span>{prompt.length}/500</span></div>
 
             <div className="field-label upload-label">Starting frame <span>JPG, PNG or WebP · up to 10 MB</span></div>
             <label
@@ -270,12 +277,12 @@ function App() {
               )}
               <input id="source-image" type="file" accept="image/jpeg,image/png,image/webp" onChange={handleImageChange} />
             </label>
-            <div className="image-hint"><span>◇</span> SVD-XT animates an image; it does not generate a video from text alone.</div>
+            <div className="image-hint"><span>◇</span> SVD-XT animates an image; text notes are saved as job metadata.</div>
 
             <div className="settings-heading"><span className="step-number">02</span><h2>Generation settings</h2><span className="settings-note">MODEL DEFAULTS</span></div>
             <div className="settings-grid">
               <label className="setting-field">
-                <span>Motion strength <b>{motion}</b></span>
+                <span>Motion bucket <b>{motion}</b></span>
                 <input type="range" min="1" max="255" value={motion} onChange={(event) => setMotion(Number(event.target.value))} />
                 <small>Lower = subtle · Higher = more motion</small>
               </label>
@@ -369,25 +376,71 @@ function App() {
 }
 
 function JobRow({ job }: { job: Job }) {
+  const [logs, setLogs] = useState<LogEntry[] | null>(null);
+  const [showLogs, setShowLogs] = useState(false);
+  const [logsError, setLogsError] = useState("");
+  const [loadingLogs, setLoadingLogs] = useState(false);
+
+  const toggleLogs = async () => {
+    const next = !showLogs;
+    setShowLogs(next);
+    if (!next || logs !== null || loadingLogs) return;
+    setLoadingLogs(true);
+    setLogsError("");
+    try {
+      const result = await apiRequest<{ items: LogEntry[] }>("/jobs/" + job.id + "/logs");
+      setLogs(result.items);
+    } catch (requestError) {
+      setLogsError(requestError instanceof Error ? requestError.message : "Unable to load logs.");
+    } finally {
+      setLoadingLogs(false);
+    }
+  };
+
   const statusLabel = job.status.replaceAll("_", " ");
+  const progress = Math.max(0, Math.min(100, job.progress ?? 0));
+
   return (
-    <article className="job-row">
-      <div className="job-thumb">{job.output_available ? <span>▶</span> : <span>◌</span>}</div>
-      <div className="job-info">
-        <strong>{job.prompt || "Untitled generation"}</strong>
-        <span>JOB-{shortId(job.id)} <b>·</b> {formatDate(job.created_at)}</span>
+    <article className="job-card">
+      <div className="job-row">
+        <div className="job-thumb">{job.output_available ? <span>▶</span> : <span>◌</span>}</div>
+        <div className="job-info">
+          <strong>{job.prompt || "Untitled generation"}</strong>
+          <span>JOB-{shortId(job.id)} <b>·</b> {formatDate(job.created_at)}</span>
+          <div className="job-progress"><span style={{ width: progress + "%" }} /></div>
+        </div>
+        <div className={"job-status status-" + job.status}><i />{statusLabel}</div>
+        <div className="job-actions">
+          <button type="button" onClick={() => void toggleLogs()}>{showLogs ? "Hide logs" : "Logs"}</button>
+        </div>
       </div>
-      <div className={"job-status status-" + job.status}><i />{statusLabel}</div>
-      <div className="job-actions">
-        {job.output_available && job.video_url ? (
-          <>
-            <a href={job.video_url} target="_blank" rel="noreferrer">Preview</a>
-            {job.download_url && <a href={job.download_url}>Download</a>}
-          </>
-        ) : (
-          <span className="no-output">No MP4 yet</span>
-        )}
-      </div>
+
+      {job.output_available && job.video_url ? (
+        <div className="job-output">
+          <video controls playsInline preload="metadata" src={job.video_url}>Your browser does not support HTML video.</video>
+          {job.download_url && <a href={job.download_url}>Download MP4 ↓</a>}
+        </div>
+      ) : (
+        <div className="job-footnote">
+          <span>{job.error_message || "No verified MP4 output is available yet."}</span>
+          <span>{progress}%</span>
+        </div>
+      )}
+
+      {showLogs && (
+        <div className="job-logs">
+          {loadingLogs && <p>Loading logs...</p>}
+          {logsError && <p className="log-error">{logsError}</p>}
+          {logs?.map((entry, index) => (
+            <div className="log-entry" key={index}>
+              <time>{formatDate(entry.created_at)}</time>
+              <b>{entry.level.toUpperCase()}</b>
+              <span>{entry.message}</span>
+            </div>
+          ))}
+          {logs?.length === 0 && <p>No logs recorded.</p>}
+        </div>
+      )}
     </article>
   );
 }
