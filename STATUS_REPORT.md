@@ -28,8 +28,8 @@ Updated: 2026-12-23
 
 ## Verified checks
 
-GitHub Actions run **51271466227** on commit `b076f9631691d83c99f658a2891cd859c3598872`:
-- Backend: **20 tests passed in 0.56s**.
+GitHub Actions run **51271838973** on commit `c8e2f0bd962e258789cc1e2fc9ba9f8e29750e4f`:
+- Backend: **20 tests passed in 0.78s**.
 - Frontend: TypeScript check and Vite production build passed.
 - Browser/API: **2 Playwright Chromium tests passed in 3.6s**, including local job creation/logs and video player/download-link wiring.
 - All three hosted CPU-only CI jobs completed successfully.
