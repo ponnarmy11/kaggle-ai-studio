@@ -28,11 +28,16 @@ def test_health_and_public_config_are_local_safe(tmp_path):
     config = client.get("/api/v1/config")
 
     assert health.status_code == 200
-    assert health.json()["execution_enabled"] is False
-    assert health.json()["provider"] == "disabled"
+    assert health.json()["execution_enabled"] is True
+    assert health.json()["automatic_execution"] is False
+    assert health.json()["manual_approval_required"] is True
+    assert health.json()["provider"] == "kaggle-gated"
     assert config.status_code == 200
     assert config.json()["source_image_required"] is True
-    assert config.json()["execution_enabled"] is False
+    assert config.json()["execution_enabled"] is True
+    assert config.json()["automatic_execution"] is False
+    assert config.json()["manual_approval_required"] is True
+    assert config.json()["max_run_hours"] == MAX_RUN_HOURS
 
 
 def test_create_job_persists_valid_image_job_and_log(tmp_path):
