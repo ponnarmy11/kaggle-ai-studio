@@ -90,14 +90,15 @@ def test_rejects_mismatched_image_content_type(tmp_path):
     assert response.status_code == 415
 
 
-def test_rejects_blank_prompt(tmp_path):
+def test_allows_empty_optional_job_notes(tmp_path):
     client = make_client(tmp_path)
     response = client.post(
         "/api/v1/jobs",
         data={"prompt": "   "},
         files={"source_image": ("scene.png", PNG_BYTES, "image/png")},
     )
-    assert response.status_code == 422
+    assert response.status_code == 201
+    assert response.json()["prompt"] == ""
 
 
 def test_job_and_video_routes_handle_missing_resources(tmp_path):
