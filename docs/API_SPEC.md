@@ -25,10 +25,12 @@ Content type: multipart/form-data
 
 Fields:
 - prompt: required string, 1–500 characters; treated as scene/motion guidance.
-- source_image: required JPEG, PNG, or WebP image; maximum 10 MiB.
+- source_image: required, fully decodable JPEG, PNG, or WebP image; maximum 10 MiB and 40 million pixels.
 - seed: optional integer, default 42.
 - motion_bucket_id: optional integer, 1–255; default 127.
 - fps: optional integer, 1–30; default 7.
+
+The backend checks the image's actual format and decodability; it does not trust the supplied filename or MIME header alone.
 
 Response: 201 Created with the job resource. Initial state is awaiting_approval. This means local storage only, not Kaggle queueing.
 
@@ -54,7 +56,7 @@ Downloads the MP4 when an output exists and has passed future validation. Return
 
 ## Error format
 
-FastAPI validation errors use 422. Missing jobs/files use 404. Invalid image signatures or unsupported image formats use 415. Uploads exceeding the configured limit use 413.
+FastAPI validation errors use 422. Missing jobs/files use 404. Invalid image data, unsupported image formats, or mismatched content type use 415. Uploads exceeding the configured limit use 413.
 
 ## Not yet exposed
 

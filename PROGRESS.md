@@ -1,15 +1,17 @@
 # Progress
 
-## 2026-12-23 — Initial foundation milestone
+## 2026-12-23 — Repository inspection and foundation
 
 - Inspected the GitHub repository, branch list, initial commit, root tree, and README.
-- Confirmed the starting repository had only README.md and no application code or prior test evidence.
+- Confirmed the initial tree had only README.md and no application code or prior test evidence.
 - Created the isolated working branch feat/local-platform-foundation.
-- Selected React + TypeScript + Vite for the browser UI and FastAPI for the backend. This keeps the Python model/Kaggle integration boundary server-side and avoids a second backend runtime.
-- Chose SQLite from the Python standard library for the first local job store; no external database service is required for development.
-- Implemented local job creation, image upload validation, persistence, history, and logs. Remote execution remains disabled.
-- Added API and architecture documentation and local test instructions.
+- Selected React + TypeScript + Vite for the browser UI and FastAPI for the backend.
+- Chose SQLite from Python's standard library for local persistent job metadata.
+- Implemented local job creation, source-image upload, job history, and log retrieval. New jobs remain awaiting_approval and are not sent to Kaggle.
+- Added the React/Vite workspace source and API/architecture/testing documentation.
+- Added Pillow-based image decoding/format checks and explicit SQLite connection cleanup after source review.
+- Researched official Kaggle CLI kernel operations and recorded the no-run and GPU approval boundaries.
 
 ## Verification still required
 
-The GitHub connector can write repository files but does not provide a local Windows terminal for executing this repository. Do not mark Python tests, npm build, browser playback, or MP4 generation as passed until run in an actual runtime.
+Python pytest, npm build, browser interaction, and MP4 validation have not yet run in a local project runtime. The GitHub connector writes repository files but does not expose the user's D:\\Kaggle-AI-Studio Windows terminal.

@@ -1,23 +1,33 @@
 from __future__ import annotations
 
-import json
 import logging
 import os
 import sqlite3
 import uuid
+import warnings
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
+from io import BytesIO
 from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from PIL import Image, UnidentifiedImageError
 
 logger = logging.getLogger("kaggle_ai_studio")
 
 MODEL_ID = "stabilityai/stable-video-diffusion-img2vid-xt"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_PIXELS = 40_000_000
 DEFAULT_CORS = ("http://127.0.0.1:5173", "http://localhost:5173")
+IMAGE_FORMATS = {
+    "JPEG": ("image/jpeg", ".jpg"),
+    "PNG": ("image/png", ".png"),
+    "WEBP": ("image/webp", ".webp"),
+}
 
 
 def utc_now() -> str:
@@ -25,14 +35,25 @@ def utc_now() -> str:
 
 
 def identify_image(data: bytes) -> tuple[str, str] | None:
-    """Identify supported image data by its file signature, not its supplied name."""
-    if data.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg", ".jpg"
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png", ".png"
-    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "image/webp", ".webp"
-    return None
+    """Decode and verify an image; never trust the supplied filename or MIME type."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(BytesIO(data)) as image:
+                image_format = image.format
+                width, height = image.size
+                if width < 1 or height < 1 or width * height > MAX_IMAGE_PIXELS:
+                    return None
+                image.verify()
+    except (
+        UnidentifiedImageError,
+        OSError,
+        ValueError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+    ):
+        return None
+    return IMAGE_FORMATS.get(image_format)
 
 
 class JobStore:
@@ -45,13 +66,22 @@ class JobStore:
         self.db_path = data_dir / "jobs.sqlite3"
         self._initialize()
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
         connection = sqlite3.connect(self.db_path, timeout=10)
         connection.row_factory = sqlite3.Row
-        return connection
+        connection.execute("PRAGMA foreign_keys = ON")
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
 
     def _initialize(self) -> None:
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS jobs (
@@ -97,7 +127,7 @@ class JobStore:
         image_path = self.upload_dir / f"{job_id}{image_extension}"
         image_path.write_bytes(image_data)
         try:
-            with self._connect() as connection:
+            with self._connection() as connection:
                 connection.execute(
                     """
                     INSERT INTO jobs (
@@ -133,11 +163,19 @@ class JobStore:
         except Exception:
             image_path.unlink(missing_ok=True)
             raise
-        return self.get_job(job_id)  # type: ignore[return-value]
+        job = self.get_job(job_id)
+        if job is None:
+            raise RuntimeError("Newly created job could not be read back.")
+        return job
 
     def _serialize(self, row: sqlite3.Row) -> dict[str, Any]:
         output_path = Path(row["output_path"]) if row["output_path"] else None
-        output_ready = bool(output_path and output_path.is_file())
+        output_ready = bool(
+            row["status"] == "succeeded"
+            and output_path
+            and output_path.is_file()
+            and output_path.suffix.lower() == ".mp4"
+        )
         return {
             "id": row["id"],
             "prompt": row["prompt"],
@@ -155,12 +193,12 @@ class JobStore:
         }
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
         return self._serialize(row) if row else None
 
     def list_jobs(self, limit: int) -> list[dict[str, Any]]:
-        with self._connect() as connection:
+        with self._connection() as connection:
             rows = connection.execute(
                 "SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?", (limit,)
             ).fetchall()
@@ -169,7 +207,7 @@ class JobStore:
     def get_logs(self, job_id: str) -> list[dict[str, str]] | None:
         if not self.get_job(job_id):
             return None
-        with self._connect() as connection:
+        with self._connection() as connection:
             rows = connection.execute(
                 """
                 SELECT level, message, created_at
@@ -181,14 +219,14 @@ class JobStore:
         return [dict(row) for row in rows]
 
     def get_output_path(self, job_id: str) -> Path | None:
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute(
                 "SELECT status, output_path FROM jobs WHERE id = ?", (job_id,)
             ).fetchone()
         if not row or row["status"] != "succeeded" or not row["output_path"]:
             return None
         path = Path(row["output_path"]).resolve()
-        if path.parent != self.output_dir.resolve() or not path.is_file():
+        if path.parent != self.output_dir.resolve() or not path.is_file() or path.suffix.lower() != ".mp4":
             return None
         return path
 
@@ -269,17 +307,17 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         if not identified:
             raise HTTPException(
                 status_code=415,
-                detail="Unsupported image. Upload a valid JPEG, PNG, or WebP file.",
+                detail="Unsupported or invalid image. Upload a decodable JPEG, PNG, or WebP file.",
             )
         mime_type, extension = identified
         if source_image.content_type and source_image.content_type not in (
             mime_type,
             "application/octet-stream",
         ):
-            raise HTTPException(status_code=415, detail="Image content type does not match its file signature.")
+            raise HTTPException(status_code=415, detail="Image content type does not match its file format.")
 
         try:
-            job = app.state.store.create_job(
+            return app.state.store.create_job(
                 prompt=cleaned_prompt,
                 image_data=image_data,
                 image_extension=extension,
@@ -287,10 +325,9 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
                 motion_bucket_id=motion_bucket_id,
                 fps=fps,
             )
-        except OSError:
+        except (OSError, sqlite3.Error):
             logger.exception("Could not persist a local job.")
             raise HTTPException(status_code=500, detail="Could not save the job locally.") from None
-        return job
 
     @app.get("/api/v1/jobs")
     def list_jobs(limit: Annotated[int, Query(ge=1, le=100)] = 20) -> dict[str, Any]:

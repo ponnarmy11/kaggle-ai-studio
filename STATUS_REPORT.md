@@ -10,29 +10,30 @@ Updated: 2026-12-23
 - The repository contained only README.md before this foundation branch.
 - No application source, tests, Kaggle integration, SVD-XT pipeline, or MP4 output existed in that initial tree.
 
-## Current implementation status
+## Current implementation status on feat/local-platform-foundation
 
-### Completed in source
+### Source added
 - [x] Standalone project boundaries and safety defaults documented.
-- [x] Frontend/backend technology selected.
-- [x] FastAPI local-safe job API and SQLite persistence implemented.
-- [x] Source-image upload validation and job history implemented.
-- [x] React/Vite web interface foundation implemented.
-- [x] API, architecture, and test documentation added.
+- [x] React + TypeScript + Vite browser workspace source added.
+- [x] FastAPI local-safe API and SQLite persistence source added.
+- [x] Decodable image validation, upload size/pixel limits, and generated storage paths implemented in source.
+- [x] Local job history and structured log retrieval implemented in source.
+- [x] API, architecture, testing, and Kaggle workflow research documentation added.
+- [x] Kaggle execution is explicitly disabled; there is no submit/run endpoint.
 
 ### Verification
 - [ ] Python tests executed in a project runtime.
-- [ ] Frontend production build executed.
+- [ ] Frontend TypeScript/build executed.
 - [ ] Browser/API end-to-end test executed.
-- [ ] Real SVD-XT MP4 generation tested.
+- [ ] Real SVD-XT inference and MP4 integrity verified.
 
-These checks are not claimed as passed until an actual runtime executes them.
+The source files have been committed to a working branch. The GitHub connector does not provide a local Windows shell, so build/test results are not claimed as passed.
 
 ### Blocked / not implemented
-- Kaggle account/GPU quota verification: not available from this repository inspection.
+- Kaggle account/GPU quota verification: no account-specific access was used.
 - Kaggle notebook submission and execution: intentionally not implemented or invoked.
-- SVD-XT inference: not implemented in this foundation milestone.
-- MP4 playback/download: UI/API contracts are prepared; no real output exists yet.
+- SVD-XT inference: not implemented.
+- MP4 output registration/validation/playback: API response and UI contract are prepared; no real output exists.
 - Public deployment: not attempted.
 
 ### Approval required

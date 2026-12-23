@@ -1,8 +1,18 @@
+from io import BytesIO
+
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app.main import create_app
 
-PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"test-image-content"
+
+def valid_png() -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", (32, 24), color=(30, 60, 90)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+PNG_BYTES = valid_png()
 
 
 def make_client(tmp_path):
@@ -23,12 +33,17 @@ def test_health_and_public_config_are_local_safe(tmp_path):
     assert config.json()["execution_enabled"] is False
 
 
-def test_create_job_persists_image_job_and_log(tmp_path):
+def test_create_job_persists_valid_image_job_and_log(tmp_path):
     client = make_client(tmp_path)
 
     response = client.post(
         "/api/v1/jobs",
-        data={"prompt": "A quiet lake with subtle ripples", "seed": "42", "motion_bucket_id": "127", "fps": "7"},
+        data={
+            "prompt": "A quiet lake with subtle ripples",
+            "seed": "42",
+            "motion_bucket_id": "127",
+            "fps": "7",
+        },
         files={"source_image": ("scene.png", PNG_BYTES, "image/png")},
     )
 
@@ -37,23 +52,38 @@ def test_create_job_persists_image_job_and_log(tmp_path):
     assert job["status"] == "awaiting_approval"
     assert job["output_available"] is False
     assert job["video_url"] is None
+    assert len(list((tmp_path / "uploads").iterdir())) == 1
 
     history = client.get("/api/v1/jobs")
     assert history.status_code == 200
     assert history.json()["count"] == 1
     assert history.json()["items"][0]["id"] == job["id"]
 
-    logs = client.get(f"/api/v1/jobs/{job['id']}/logs")
+    detail = client.get("/api/v1/jobs/" + job["id"])
+    assert detail.status_code == 200
+    assert detail.json()["model"] == "stabilityai/stable-video-diffusion-img2vid-xt"
+
+    logs = client.get("/api/v1/jobs/" + job["id"] + "/logs")
     assert logs.status_code == 200
     assert "no remote job was submitted" in logs.json()["items"][0]["message"]
 
 
-def test_rejects_unsupported_image_signature(tmp_path):
+def test_rejects_invalid_image_bytes_even_with_png_extension(tmp_path):
     client = make_client(tmp_path)
     response = client.post(
         "/api/v1/jobs",
         data={"prompt": "Test image"},
         files={"source_image": ("fake.png", b"not-an-image", "image/png")},
+    )
+    assert response.status_code == 415
+
+
+def test_rejects_mismatched_image_content_type(tmp_path):
+    client = make_client(tmp_path)
+    response = client.post(
+        "/api/v1/jobs",
+        data={"prompt": "Test image"},
+        files={"source_image": ("scene.png", PNG_BYTES, "image/jpeg")},
     )
     assert response.status_code == 415
 
