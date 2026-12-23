@@ -31,7 +31,7 @@ test("user can create a local image-to-video job and read its logs", async ({ pa
 
   await job.getByRole("button", { name: "Logs" }).click();
   await expect(job.locator(".job-logs")).toContainText(
-    "Kaggle execution is disabled; no remote job was submitted."
+    "No Kaggle run was submitted; each job requires separate quota and privacy approval."
   );
 });
 
