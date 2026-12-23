@@ -14,6 +14,7 @@
 - Reviewed the official Kaggle CLI workflow: notebook push runs by default; --no-run saves a notebook version without executing it. Remote execution remains unimplemented and disabled.
 - Added SQLite connection cleanup and migration for the progress column.
 - Added CPU-only GitHub Actions for backend tests and frontend build.
+- Added Playwright Chromium browser/API end-to-end coverage: load UI, confirm API connection, upload PNG, create local job, inspect history/status, and open logs. CI job has been added; first run pending.
 - Updated test tooling to Starlette's supported httpx2 transport and updated GitHub Actions to current Node 24-compatible major versions.
 
 ## Verification
@@ -35,7 +36,7 @@
 
 ## Next engineering milestones
 
-1. Run a real browser + API end-to-end test in local/CI.
+1. Verify the first Playwright browser/API end-to-end workflow result and fix any failures.
 2. Implement the Kaggle adapter and account-quota/approval gate.
 3. Add SVD-XT inference notebook and output transfer.
 4. Validate an actual MP4 file before marking a job succeeded.
