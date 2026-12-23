@@ -21,7 +21,7 @@ Alternatives considered:
 ## Request path
 
 1. Browser uploads a source image and generation settings to FastAPI.
-2. Backend validates prompt/settings and checks image signature and size.
+2. Backend checks an optional same-origin browser Origin header, validates model settings, and fully decodes the image to confirm its actual format and pixel dimensions.
 3. Backend writes the image under a generated UUID filename.
 4. SQLite stores the job and its audit log entry.
 5. Job is returned as awaiting_approval. This means it is stored locally only; it is not a Kaggle submission.
@@ -43,10 +43,13 @@ Planned states:
 
 No automatic transitions beyond awaiting_approval exist in this milestone. Progress is initialized to 0 and cannot be advanced until a future worker adapter is implemented.
 
+The optional prompt field is retained as user notes for job history only. Stable Video Diffusion XT cannot be controlled through text; the source image and image-conditioned motion settings drive the future pipeline.
+
 ## Security boundaries
 
 - Backend listens on 127.0.0.1 by default.
 - CORS allows only the local Vite development origins by default.
+- Browser job-creation POST requests with an Origin header are rejected unless that origin exactly matches the configured allowlist; non-browser clients without an Origin header remain usable for local testing.
 - User filenames are never used for filesystem paths.
 - Upload size is bounded; accepted image formats are identified by file signatures.
 - Job identifiers are generated server-side.
