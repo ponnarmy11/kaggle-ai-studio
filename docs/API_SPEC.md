@@ -24,7 +24,7 @@ No credentials or environment secret values are returned.
 Content type: multipart/form-data
 
 Fields:
-- prompt: required string, 1–500 characters; treated as scene/motion guidance.
+- prompt: optional string, 0–500 characters; stored as user notes only. The SVD-XT model is not controllable through text, so this field is not passed to the model.
 - source_image: required, fully decodable JPEG, PNG, or WebP image; maximum 10 MiB and 40 million pixels.
 - seed: optional integer, default 42.
 - motion_bucket_id: optional integer, 1–255; default 127.
