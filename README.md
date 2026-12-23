@@ -17,7 +17,7 @@ This repository is independent. It does not depend on PS-AI-SO or D:\\KaggleAgen
 
 ## SVD-XT input requirement
 
-Stable Video Diffusion XT is an image-to-video model. A source image is required; a text prompt alone is not sufficient. The official model workflow generates 25 frames at 576 × 1024. The scene text in this milestone is stored as job notes; it is not sent as a text condition to SVD-XT. Review the model licence and intended-use terms before distribution or commercial use.
+Stable Video Diffusion XT is an image-to-video model. A source image is required; a text prompt alone is not sufficient, and the model cannot be controlled through text. The official model workflow generates 25 frames at 576 × 1024. Optional text notes are stored only as job metadata and are not sent to the model. The UI labels this limitation explicitly. Review the model licence and intended-use terms before distribution or commercial use.
 
 ## Quick start (Windows PowerShell)
 
