@@ -142,10 +142,6 @@ function App() {
       setError("Choose a source image before creating a job.");
       return;
     }
-    if (!prompt.trim()) {
-      setError("Add a scene or motion description.");
-      return;
-    }
     if (seed.trim() && (!Number.isInteger(Number(seed)) || Number(seed) < 0 || Number(seed) > 2147483647)) {
       setError("Seed must be a whole number between 0 and 2147483647.");
       return;
@@ -243,17 +239,16 @@ function App() {
               <span className="required-label">SOURCE IMAGE REQUIRED</span>
             </div>
 
-            <label className="field-label" htmlFor="prompt">Scene direction / job notes <span>Required · up to 500 characters</span></label>
+            <label className="field-label" htmlFor="prompt">Job notes (optional) <span>Metadata only · up to 500 characters</span></label>
             <textarea
               id="prompt"
               value={prompt}
               onChange={(event) => setPrompt(event.target.value)}
               maxLength={500}
-              placeholder="Describe the movement, atmosphere or visual direction..."
+              placeholder="Optional notes for your own job history..." 
               rows={3}
-              required
             />
-            <div className="field-meta"><span>Stored with the job; SVD-XT generation is image-conditioned.</span><span>{prompt.length}/500</span></div>
+            <div className="field-meta"><span>SVD-XT cannot be controlled through text; these notes are not sent to the model.</span><span>{prompt.length}/500</span></div>
 
             <div className="field-label upload-label">Starting frame <span>JPG, PNG or WebP · up to 10 MB</span></div>
             <label
@@ -277,7 +272,7 @@ function App() {
               )}
               <input id="source-image" type="file" accept="image/jpeg,image/png,image/webp" onChange={handleImageChange} />
             </label>
-            <div className="image-hint"><span>◇</span> SVD-XT animates an image; text notes are saved as job metadata.</div>
+            <div className="image-hint"><span>◇</span> The source image and motion settings affect output. Text notes are metadata only.</div>
 
             <div className="settings-heading"><span className="step-number">02</span><h2>Generation settings</h2><span className="settings-note">MODEL DEFAULTS</span></div>
             <div className="settings-grid">
