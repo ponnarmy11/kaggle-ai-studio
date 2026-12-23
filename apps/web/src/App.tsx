@@ -47,7 +47,12 @@ type KaggleProvider = {
   cli_available: boolean;
   username: string | null;
   cli_version?: string;
-  quota_check: "manual_required" | string;
+  quota_check: "live_cli" | string;
+  quota_available: boolean;
+  gpu_quota_remaining_hours: number | null;
+  gpu_quota_used_hours: number | null;
+  gpu_quota_total_hours: number | null;
+  quota_refresh_at: string | null;
   max_run_hours: number;
   message: string;
 };
@@ -90,7 +95,6 @@ function App() {
   const [submitting, setSubmitting] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [kaggle, setKaggle] = useState<KaggleProvider | null>(null);
-  const [quotaHours, setQuotaHours] = useState("3");
   const [quotaConfirmed, setQuotaConfirmed] = useState(false);
   const [privateUploadConfirmed, setPrivateUploadConfirmed] = useState(false);
   const [modelTermsConfirmed, setModelTermsConfirmed] = useState(false);
@@ -147,13 +151,12 @@ function App() {
   const handleRunKaggle = async (jobId: string) => {
     setLaunchError("");
     setLaunchMessage("");
-    const remaining = Number(quotaHours);
-    if (!kaggle?.ready) {
-      setLaunchError("Connect the Kaggle CLI in the backend before starting a GPU job.");
+    if (!kaggle?.ready || kaggle.gpu_quota_remaining_hours === null) {
+      setLaunchError("The backend could not verify your live Kaggle GPU quota. Check the Kaggle CLI connection.");
       return;
     }
-    if (!Number.isFinite(remaining) || remaining < kaggle.max_run_hours) {
-      setLaunchError("Confirm at least " + kaggle.max_run_hours + " available Kaggle GPU quota hours.");
+    if (kaggle.gpu_quota_remaining_hours < kaggle.max_run_hours) {
+      setLaunchError("Your live Kaggle GPU quota is below the " + kaggle.max_run_hours + "-hour run limit.");
       return;
     }
     if (!quotaConfirmed || !privateUploadConfirmed || !modelTermsConfirmed) {
@@ -167,7 +170,6 @@ function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          quota_remaining_hours: remaining,
           quota_confirmed: quotaConfirmed,
           private_upload_confirmed: privateUploadConfirmed,
           model_terms_confirmed: modelTermsConfirmed
@@ -178,9 +180,10 @@ function App() {
       setQuotaConfirmed(false);
       setPrivateUploadConfirmed(false);
       setModelTermsConfirmed(false);
-      await refresh();
+      await Promise.all([refresh(), refreshKaggle()]);
     } catch (requestError) {
       setLaunchError(requestError instanceof Error ? requestError.message : "Unable to submit this Kaggle job.");
+      await refreshKaggle();
     } finally {
       setLaunchingJobId(null);
     }
@@ -188,8 +191,8 @@ function App() {
 
   const canLaunchKaggle = Boolean(
     kaggle?.ready &&
-    Number.isFinite(Number(quotaHours)) &&
-    Number(quotaHours) >= (kaggle?.max_run_hours ?? 3) &&
+    kaggle.gpu_quota_remaining_hours !== null &&
+    kaggle.gpu_quota_remaining_hours >= (kaggle?.max_run_hours ?? 3) &&
     quotaConfirmed &&
     privateUploadConfirmed &&
     modelTermsConfirmed
@@ -335,14 +338,14 @@ function App() {
             <a href="https://www.kaggle.com/settings/api" target="_blank" rel="noreferrer">Kaggle API settings ↗</a>
           </div>
           <div className="kaggle-confirm-grid">
-            <label className="setting-field quota-field">
-              <span>Remaining GPU quota (hours)</span>
-              <input type="number" min={kaggle?.max_run_hours ?? 3} max="168" step="0.1" value={quotaHours} onChange={(event) => setQuotaHours(event.target.value)} />
-              <small>Check your current quota in Kaggle first. The worker timeout is {kaggle?.max_run_hours ?? 3} hours.</small>
-            </label>
+            <div className="quota-snapshot">
+              <div><small>GPU HOURS REMAINING</small><strong>{kaggle?.gpu_quota_remaining_hours === null || kaggle?.gpu_quota_remaining_hours === undefined ? "—" : kaggle.gpu_quota_remaining_hours.toFixed(2) + "h"}</strong></div>
+              <div><small>USED / WEEKLY TOTAL</small><strong>{kaggle?.gpu_quota_used_hours === null || kaggle?.gpu_quota_total_hours === null || kaggle?.gpu_quota_used_hours === undefined || kaggle?.gpu_quota_total_hours === undefined ? "—" : kaggle.gpu_quota_used_hours.toFixed(2) + "h / " + kaggle.gpu_quota_total_hours.toFixed(2) + "h"}</strong></div>
+              <div><small>QUOTA REFRESH</small><strong>{kaggle?.quota_refresh_at ? formatDate(kaggle.quota_refresh_at) : "—"}</strong></div>
+            </div>
             <label className="confirm-check">
               <input type="checkbox" checked={quotaConfirmed} onChange={(event) => setQuotaConfirmed(event.target.checked)} />
-              <span>I checked the current GPU quota in my Kaggle account and confirm the value above.</span>
+              <span>I reviewed the live GPU quota fetched from my Kaggle account and approve using up to {kaggle?.max_run_hours ?? 3} hours for this job.</span>
             </label>
             <label className="confirm-check">
               <input type="checkbox" checked={privateUploadConfirmed} onChange={(event) => setPrivateUploadConfirmed(event.target.checked)} />
@@ -355,7 +358,7 @@ function App() {
           </div>
           {(launchError || launchMessage) && <div className={"form-message " + (launchError ? "is-error" : "is-success")} role="status">{launchError || launchMessage}</div>}
           <div className="kaggle-panel-foot">
-            <span>Quota is manually confirmed from Kaggle UI; the CLI does not expose remaining GPU hours.</span>
+            <span>Live GPU quota is fetched from the authenticated Kaggle CLI. The backend checks it again before each run.</span>
             <button type="button" className="refresh-button" onClick={() => void refreshKaggle()}>↻ Check connection</button>
           </div>
         </section>
@@ -468,7 +471,7 @@ function App() {
                 <div><span className="queue-icon">◌</span><div><strong>{runningJobs}</strong><small>Running</small></div></div>
                 <div><span className="queue-icon">▶</span><div><strong>{readyJobs}</strong><small>MP4 outputs</small></div></div>
               </div>
-              <div className="queue-footer"><span className={"status-dot " + (kaggle?.ready ? "" : "muted")} /> {kaggle?.ready ? "Kaggle account verified" : "Kaggle not connected"} <b>·</b> Local history active</div>
+              <div className="queue-footer"><span className={"status-dot " + (kaggle?.ready ? "" : "muted")} /> {kaggle?.ready ? "Kaggle account + quota verified" : "Kaggle not connected"} <b>·</b> Local history active</div>
             </section>
           </div>
         </section>
