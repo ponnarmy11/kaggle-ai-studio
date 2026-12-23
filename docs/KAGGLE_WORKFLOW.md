@@ -1,53 +1,82 @@
-# Kaggle Workflow Research
+# Kaggle and SVD-XT workflow
 
-Reviewed against the official Kaggle CLI kernel command reference, Kaggle GPU guidance, and Diffusers SVD documentation on 2026-12-23.
+Reviewed against the official Kaggle CLI 2.2.6+ documentation and current Hugging Face Diffusers SVD guidance on 2026-12-23.
 
-## Verified CLI operations
+## Authentication
 
-The official Kaggle CLI documents these kernel operations:
+The backend uses the official Kaggle CLI. Current CLI authentication supports a server-side `KAGGLE_API_TOKEN` or the interactive `kaggle auth login` flow. The account URL slug is separately configured as `KAGGLE_USERNAME_SLUG`, because it is used to name per-job Kaggle datasets and kernels.
 
-- `kernels init`: creates a kernel metadata file.
-- `kernels push`: uploads notebook/script and metadata, then runs the notebook by default.
-- `kernels push --no-run`: saves a new version without executing notebook cells.
-- `kernels status`: reports the latest run as running, successful, or failed.
-- `kernels output`: downloads files produced by the latest run.
-- `kernels files`: lists output files for a kernel.
+The app checks `kaggle --version` and an authenticated `kaggle kernels list --mine` request. It does not expose or log credentials. Configure auth in the backend process only; never put tokens in Vite variables, browser storage, dataset files, notebooks, logs or Git.
 
-The default push command is execution-triggering. A future safe source/notebook save action must use `--no-run`. A remote run action must be separate, visibly confirmed, audited, and never invoked by normal job creation.
+## Private input dataset
 
-The current CLI docs list accelerator IDs, but note that some accelerators are restricted to competition participants or Kaggle administrators. The adapter must not hardcode an accelerator as universally available.
+The worker stages a generated source image filename plus a JSON settings file and dataset metadata. It calls `kaggle datasets create` without the `--public` flag, because the official CLI's default is private. It then checks dataset creation status before attaching the dataset to a kernel.
 
-## GPU quota and availability
+After output retrieval/validation, the worker attempts:
+- `kaggle kernels delete <kernel> --yes`;
+- `kaggle datasets delete <dataset> --yes`.
 
-The official Kaggle guidance describes a weekly GPU quota that can vary with demand/resources. The account's current quota is shown in Kaggle account/notebook UI locations, including the notebook list/editor and session management views. A public generic quota figure is not a safe substitute for the current account-specific balance.
+If either deletion fails, a warning is saved in the job logs. Check Kaggle Notebooks/Datasets and remove the temporary per-job resources manually. The local original upload remains in the app's local storage; the verified MP4 remains in local outputs.
 
-The Kaggle CLI kernel command reference does not document a command that returns the user's remaining GPU-hour balance. Therefore this repository does not pretend to query quota through the CLI. Before inference is enabled, the product must either establish a reliable authenticated quota interface or require an explicit user-confirmed account quota check immediately before submission. GPU availability can also involve queueing; remaining quota alone does not guarantee an accelerator is immediately available.
+## Run approval and quota
 
-## SVD-XT workflow constraints
+The official CLI does not provide a remaining GPU-hour balance in this integration. Kaggle quota can vary and must be checked in the user's actual account UI before a run. The UI asks the user to:
+1. enter the current remaining quota in hours;
+2. attest that the account quota was checked;
+3. explicitly allow this job's source image/settings to be uploaded to a private Kaggle dataset;
+4. accept the SVD-XT model licence/use terms.
 
-Stable Video Diffusion XT is image-to-video, not text-to-video. Its pipeline must receive a conditioning image. The documented SVD-XT checkpoint is designed for 25 frames and the published Diffusers example exports at 7 FPS. Optional text is stored as job notes in the current web/API foundation; it is not a text-conditioning input to SVD-XT. The model cannot be controlled through text. The UI therefore treats notes as metadata rather than a generation prompt.
+The backend requires at least 3.0 hours because it sets a three-hour kernel timeout. This is a local app safety threshold, not a claim about Kaggle's quota policy. Quota remaining alone does not guarantee that the selected accelerator is immediately available.
 
-A future job workflow therefore needs to:
-1. Validate and store the user source image.
-2. Transfer it to the approved Kaggle input path using a controlled, access-scoped artifact mechanism.
-3. Run the SVD-XT Diffusers pipeline only after the quota and approval gates pass.
-4. Export frames into MP4.
-5. Validate the MP4 container and decodeability (for example with ffprobe) before setting job status to succeeded.
-6. Retrieve the validated file and make the browser preview/download endpoints available.
+## Notebook execution
 
-No user image has been uploaded to Kaggle in this milestone.
+The worker uses the official CLI commands:
+- `kaggle datasets create` and `kaggle datasets status`;
+- `kaggle kernels push --accelerator NvidiaTeslaT4 --timeout 10800`;
+- `kaggle kernels status`;
+- `kaggle kernels output`;
+- cleanup commands noted above.
 
-## Credential handling
+Important: `kernels push` executes the kernel by default. In this application it is called only from the distinct per-job run endpoint after all user confirmations and backend account readiness checks. Creating a local job or refreshing the browser never executes a notebook. A future source-only save operation must use `--no-run`.
 
-Kaggle CLI credentials belong on the backend/worker only. Current CLI authentication supports a server-side `KAGGLE_API_TOKEN`; newer OAuth-based `kaggle auth login` and legacy `KAGGLE_USERNAME` / `KAGGLE_KEY` configurations may also exist depending on the installed CLI version. The CLI documentation describes Kaggle Secrets as the way to expose secrets inside notebook execution; Kaggle Secrets are configured in the Kaggle Notebook Editor. Do not paste tokens into chat, put them in the browser, client environment variables, notebook source, logs, or Git. No credential is configured or used in this milestone.
+The T4 accelerator is a requested accelerator, not a guarantee that Kaggle will allocate it. Kaggle may reject the run or have no available accelerator.
 
-## References
+## SVD-XT model behaviour
 
-- Kaggle API documentation: https://www.kaggle.com/docs/api
-- Official Kaggle CLI kernel commands: https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md
-- Kaggle GPU quota guidance: https://www.kaggle.com/docs/efficient-gpu-usage
-- Kaggle GPU quota discussion: https://www.kaggle.com/discussions/product-feedback/173129
-- Diffusers SVD guide: https://huggingface.co/docs/diffusers/main/en/using-diffusers/svd
-- SVD-XT checkpoint: https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt
+The official SVD-XT checkpoint is an image-to-video model that generates 25 frames from a conditioning image at 576×1024. It cannot be controlled through text. The app's optional text is stored only as local job notes; it is not sent to the model.
 
-No Kaggle account was authenticated, no account-specific quota was checked, no notebook was submitted, and no GPU inference was started during this research.
+The script uses:
+- FP16 weights;
+- model CPU offload;
+- UNet forward chunking;
+- `decode_chunk_size=2`;
+- the requested seed, motion bucket and FPS micro-conditioning.
+
+These memory settings follow the official Diffusers SVD guide; they reduce VRAM use but do not guarantee a run on every Kaggle accelerator or account.
+
+## MP4 validation
+
+Before a job is marked successful, the backend checks:
+1. exactly one output MP4 and one manifest exist;
+2. manifest job ID and success state match;
+3. frame count is 25, FPS matches the request and dimensions are 1024×576;
+4. file size and SHA-256 match the manifest;
+5. the MP4 container has an `ftyp` signature;
+6. FFmpeg successfully decodes the entire file.
+
+Only then does the backend set the managed output path and the browser exposes the video player/download link.
+
+## Official references
+
+- Kaggle CLI installation/authentication: https://github.com/Kaggle/kaggle-cli
+- Official kernel commands: https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md
+- Official dataset commands: https://github.com/Kaggle/kaggle-cli/blob/main/docs/datasets.md
+- Kaggle API: https://www.kaggle.com/docs/api
+- Kaggle GPU usage/quota guidance: https://www.kaggle.com/docs/efficient-gpu-usage
+- Stable Video Diffusion Diffusers guide: https://huggingface.co/docs/diffusers/main/en/using-diffusers/svd
+- SVD-XT model card: https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt
+- Stability AI Community License: https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt/blob/main/LICENSE.md
+
+## Verification boundary
+
+Source code and CPU-only tests cover the CLI orchestration logic, confirmation gates, private resource metadata and MP4 validation. No Kaggle account credential, account-specific quota, GPU run or real generated MP4 has been used in this development session. A real end-to-end Kaggle run remains pending until the user configures the backend credential and confirms their current account quota.

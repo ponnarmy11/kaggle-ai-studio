@@ -1,40 +1,71 @@
 # Kaggle AI Studio
 
-A standalone browser application for preparing and managing image-to-video jobs, with Kaggle GPU execution as a separately approved compute provider.
+A standalone local web application for image-to-video jobs using Stability AI Stable Video Diffusion XT (SVD-XT) on a user-approved Kaggle GPU notebook.
 
-## Project boundaries
+## Current implementation
 
-This repository is independent. It does not depend on PS-AI-SO or D:\\KaggleAgent. No unrelated project files, credentials, configurations, or deployments are imported.
+- React + TypeScript + Vite browser UI.
+- FastAPI backend with SQLite job history and structured logs.
+- Validated JPEG/PNG/WebP source image upload.
+- Kaggle CLI account connection check on the backend.
+- Per-job manual GPU quota, private-image-upload, and SVD-XT licence confirmations.
+- Private per-job Kaggle input dataset and private GPU kernel.
+- SVD-XT image-to-video inference script, 25-frame MP4 export and manifest.
+- MP4 verification using output manifest, SHA-256, MP4 container signature and full FFmpeg decode.
+- Browser video element and MP4 download link for verified successful jobs.
+- Per-job private Kaggle dataset/kernel cleanup after output retrieval.
 
-## Current milestone
+The Kaggle workflow is implemented in source and covered by CPU-only CI tests. It has **not** been authenticated against the user's Kaggle account or run on a real GPU yet. A real generated MP4 is not claimed until a Kaggle run succeeds.
 
-- Responsive React + TypeScript + Vite studio UI.
-- FastAPI backend with persistent SQLite job metadata and logs.
-- Local-only job creation with decoded JPEG/PNG/WebP source-image validation.
-- Job history, log viewing, and an MP4 preview/download UI when a verified output exists.
-- Remote execution is disabled. This version does not generate an MP4.
-- Kaggle integration and SVD-XT inference are not yet implemented.
+## Model behaviour and licence
 
-## SVD-XT input requirement
+SVD-XT is an image-to-video model. It requires an input image, produces 25 frames at the model's 576 × 1024 image size, and cannot be controlled with text. The optional text field in this app is job metadata only. See the [SVD-XT model card](https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt) and its [Stability AI Community License](https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt/blob/main/LICENSE.md). For commercial use, check Stability AI's current licensing requirements.
 
-Stable Video Diffusion XT is an image-to-video model. A source image is required; a text prompt alone is not sufficient, and the model cannot be controlled through text. The official model workflow generates 25 frames at 576 × 1024. Optional text notes are stored only as job metadata and are not sent to the model. The UI labels this limitation explicitly. Review the model licence and intended-use terms before distribution or commercial use.
+## Windows setup (PowerShell)
 
-## Quick start (Windows PowerShell)
+Clone or open this repository, then run the following from the repository root.
 
-Open PowerShell in the repository root.
+### 1. Backend and Kaggle CLI
 
-### Backend
+In PowerShell window 1:
 
 ```powershell
 cd apps/api
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 python -m pip install -r requirements-dev.txt
-if (-not (Test-Path ..\..\.env)) { Copy-Item ..\..\.env.example ..\..\.env }
+
+if (-not (Test-Path ..\..\.env)) {
+    Copy-Item ..\..\.env.example ..\..\.env
+}
+notepad ..\..\.env
+```
+
+Set these values in the repository-root `.env` file:
+
+```dotenv
+KAGGLE_USERNAME_SLUG=your-kaggle-username
+KAGGLE_API_TOKEN=your-kaggle-api-token
+KAS_KAGGLE_CLI=kaggle
+```
+
+- `KAGGLE_USERNAME_SLUG` is the account's URL username/slug, not the display name.
+- Create the token in [Kaggle API settings](https://www.kaggle.com/settings/api).
+- Keep the token in this local, git-ignored `.env` file. Never paste it into ChatGPT, a source file, browser storage, or Git.
+- Alternatively, run `kaggle auth login` in the same Windows user account that runs the backend. The CLI's saved authentication must be available to that backend process.
+
+Start the API, still from `apps/api`:
+
+```powershell
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload --env-file ..\..\.env
 ```
 
-### Frontend (a second PowerShell window)
+Open http://127.0.0.1:8000/docs to inspect the local API.
+
+### 2. Browser UI
+
+In PowerShell window 2, from the repository root:
 
 ```powershell
 cd apps/web
@@ -42,36 +73,57 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. The Vite development server proxies /api requests to the loopback FastAPI server.
+Open http://127.0.0.1:5173.
 
-### Tests
+The Kaggle panel should show **ACCOUNT VERIFIED** only after the backend CLI connection check succeeds. If it says **NOT CONNECTED**, check the backend terminal, username slug, token/OAuth setup, and that the backend was restarted after editing `.env`.
 
-Backend, from apps/api:
+## Run a real SVD-XT job
+
+1. Create a job with a source image. The image is stored locally first; no Kaggle request is made at this step.
+2. In the Kaggle panel, open Kaggle and check the current account's available GPU quota in its notebook/session UI.
+3. Enter the current remaining quota in hours. The app requires at least **3.0 hours** because the worker caps a run at three hours. The app does not obtain quota automatically from the Kaggle CLI.
+4. For that job, confirm all three items: quota checked, permission to upload the source image/settings to a **private** Kaggle dataset, and acceptance of the SVD-XT model terms.
+5. Click **Run on Kaggle** on that job. This explicitly submits a private Kaggle dataset and starts a T4 kernel. Kaggle may still reject the accelerator or run due to account/resource restrictions.
+6. Watch the job state, progress and logs in Recent jobs.
+7. A video player and **Download MP4** link appear only after the backend has checked the output manifest, SHA-256, MP4 signature and full video decode, then set the job to `succeeded`.
+
+Each submission requires fresh confirmations. The app resets the consent checkboxes after Kaggle accepts a run.
+
+### Privacy and cleanup
+
+The source image and its settings are uploaded only after the per-job private-upload confirmation. The dataset is created without Kaggle's `--public` option, so it defaults to private. After output retrieval, the backend attempts to delete that per-job dataset and private kernel (including remote output). If cleanup cannot be confirmed, the job log displays a warning; review Kaggle Datasets/Notebooks and delete the temporary resources manually.
+
+The original source image remains in local `storage/uploads`, and the verified MP4 is saved under `storage/outputs`. Keep the backend running until the job finishes. The current single-process in-memory worker does not automatically resume a remote job after the local backend process is stopped or restarted.
+
+## Tests
+
+Backend, from `apps/api`:
 
 ```powershell
 python -m pytest
 ```
 
-Frontend, from apps/web:
+Frontend build, from `apps/web`:
 
 ```powershell
 npm run build
 ```
 
-Browser/API end-to-end, from apps/web:
+Chromium browser/API tests, from `apps/web`:
 
 ```powershell
 npx playwright install chromium
 npm run test:e2e
 ```
 
+GitHub Actions runs all three checks on hosted CPU-only runners. CI does not receive Kaggle credentials and never starts GPU inference.
+
 ## Safety
 
-- The API and Vite development server bind to loopback.
-- Creating a job stores its source image and metadata locally; it does not queue a Kaggle job.
-- No Kaggle notebook is submitted or executed.
-- No GPU workload starts from this version.
-- Kaggle credentials, when integrated in a future backend adapter, must remain server-side and must never be placed in frontend code, browser storage, notebook source, or logs.
-- Remote execution, paid services, and public deployment require explicit approval.
+- Both development servers bind to loopback.
+- Kaggle credentials are backend-only and are not returned by API status/config.
+- A run cannot be submitted until the API confirms Kaggle CLI authentication and the user confirms quota, private input upload, and model terms.
+- The current quota policy is a manual user attestation; it is not an automated account-quota API.
+- No public deployment is configured. Do not expose this local API publicly without authentication, HTTPS, CSRF protection, rate limiting, persistent job orchestration and a secrets manager.
 
-See docs/ARCHITECTURE.md, docs/API_SPEC.md, docs/TESTING.md, docs/KAGGLE_WORKFLOW.md, STATUS_REPORT.md, and PROGRESS.md.
+See `docs/ARCHITECTURE.md`, `docs/API_SPEC.md`, `docs/KAGGLE_WORKFLOW.md`, `docs/TESTING.md`, `STATUS_REPORT.md`, and `PROGRESS.md`.

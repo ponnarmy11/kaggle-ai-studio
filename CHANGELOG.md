@@ -1,16 +1,15 @@
 # Changelog
 
-## Unreleased — foundation branch
+## Unreleased — Kaggle integration branch
 
-- Added standalone React/Vite/TypeScript browser workspace.
-- Added FastAPI backend and local SQLite job metadata/logs.
-- Added validated JPEG/PNG/WebP uploads with size and pixel-count limits.
-- Added same-origin Origin-header validation for browser job creation.
-- Added local job create/list/detail/log endpoints and initial progress metadata.
-- Added job history with inline logs and conditional MP4 preview/download UI.
-- Added output route guards requiring a succeeded job and an .mp4 file inside managed outputs.
-- Added Playwright Chromium end-to-end coverage for API connection, PNG upload, job creation, history and logs.
-- Added CPU-only GitHub Actions; backend 8-test suite, frontend TypeScript/production build, and browser/API E2E passed on commit 7ee3194.
-- Added architecture, API, testing, and Kaggle CLI safety documentation.
-- Updated test client transport to httpx2 and Actions to current Node 24-compatible releases.
-- Kaggle remote execution, SVD-XT inference, and real MP4 production are not implemented.
+- Added Kaggle CLI dependency and backend-only token/owner-slug configuration.
+- Added account connection check and per-job run endpoint.
+- Added manual quota, private-upload and model-terms approval gates.
+- Added private per-job Kaggle dataset/kernel staging, T4 run request, status polling and output retrieval.
+- Added SVD-XT 25-frame inference script with FP16/offload/chunked decoding.
+- Added output manifest, size, SHA-256, MP4 signature and full FFmpeg decode verification.
+- Added cleanup attempts for per-job private dataset/kernel and remote output.
+- Added UI connection/quota panel and per-job Run on Kaggle action.
+- Added browser video element/MP4 download flow for verified outputs.
+- Added backend and browser tests for approval gates, resource metadata, MP4 endpoints and player/download wiring.
+- Real Kaggle account authentication, account-specific GPU quota, GPU inference and a real generated MP4 remain unverified pending the user's local credentials and approval.

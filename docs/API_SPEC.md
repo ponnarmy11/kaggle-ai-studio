@@ -1,63 +1,96 @@
 # API Specification
 
-Base path: /api/v1
+Base path: `/api/v1`.
 
-All current endpoints are local-only and do not trigger Kaggle execution.
+The API listens on loopback during local development. Kaggle access is separately approval-gated.
 
 ## GET /health
 
-Returns service availability, configured provider state, and whether remote execution is enabled.
+Returns API health and execution policy:
+- `execution_enabled: true`: a gated Kaggle execution path is implemented.
+- `automatic_execution: false`: creating a job never runs it automatically.
+- `manual_approval_required: true`: a separate per-job run request is required.
 
 ## GET /config
 
-Returns safe client configuration:
-- model identifier
-- source-image requirement
-- allowed image MIME types
-- maximum upload size
-- execution_enabled (false in this milestone)
+Returns non-secret browser configuration, including the model ID, accepted image formats, source-image requirement, upload limit, three-hour maximum run time and approval policy. It never returns credentials.
 
-No credentials or environment secret values are returned.
+## GET /providers/kaggle/status
+
+Checks whether:
+- the Kaggle CLI is available in the backend environment,
+- `KAGGLE_USERNAME_SLUG` is configured and syntactically valid,
+- the CLI can run an authenticated `kernels list --mine` request.
+
+Returns account readiness, CLI version, configured username slug, manual quota-check policy, and a user-facing message. No token or secret is returned.
+
+**Quota limitation:** the Kaggle CLI does not provide the user's remaining GPU-hour balance in this integration. The UI therefore requires the user to check the actual account quota in Kaggle and attest to the remaining hours before each job. The API validates the submitted value and required confirmations; it does not independently verify the Kaggle account's quota.
 
 ## POST /jobs
 
-Content type: multipart/form-data
+Content type: `multipart/form-data`.
 
 Fields:
-- prompt: optional string, 0–500 characters; stored as user notes only. The SVD-XT model is not controllable through text, so this field is not passed to the model.
-- source_image: required, fully decodable JPEG, PNG, or WebP image; maximum 10 MiB and 40 million pixels.
-- seed: optional integer, default 42.
-- motion_bucket_id: optional integer, 1–255; default 127.
-- fps: optional integer, 1–30; default 7.
+- `source_image`: required fully decodable JPEG, PNG or WebP; max 10 MiB and 40 million pixels.
+- `prompt`: optional 0–500 character user note. It is metadata only; SVD-XT is not text-controlled.
+- `seed`: optional integer, default 42.
+- `motion_bucket_id`: optional integer, 1–255; default 127.
+- `fps`: optional integer, 1–30; default 7.
 
-The backend checks the image's actual format and decodability; it does not trust the supplied filename or MIME header alone.
+The backend verifies the actual image data, not just the extension/MIME header. The new job is saved locally with status `awaiting_approval` and progress 0. This endpoint does not contact Kaggle.
 
-Response: 201 Created with the job resource, including progress=0. Initial state is awaiting_approval. This means local storage only, not Kaggle queueing. Progress remains zero until a future worker integration updates it.
+## POST /jobs/{job_id}/run
 
-## GET /jobs?limit=20
+Starts one separately approved Kaggle run. Request body:
 
-Returns newest local jobs first. limit is 1–100.
+```json
+{
+  "quota_remaining_hours": 3.0,
+  "quota_confirmed": true,
+  "private_upload_confirmed": true,
+  "model_terms_confirmed": true
+}
+```
 
-## GET /jobs/{job_id}
+Requirements:
+- job exists and is still `awaiting_approval`;
+- source image still exists in the managed local uploads folder;
+- the account reports a ready/authenticated Kaggle CLI;
+- `quota_remaining_hours` is finite, within 0–168, and at least 3.0;
+- all three per-job confirmations are true;
+- the local single-job worker is not already occupied.
 
-Returns one job or 404.
+Returns `202 Accepted` with the updated job when the background worker accepts it.
 
-## GET /jobs/{job_id}/logs
+Possible errors:
+- 403: request Origin is not in the configured local allowlist.
+- 404: job not found.
+- 409: job is not in a submittable state or the local worker is busy.
+- 422: insufficient quota or missing confirmation.
+- 503: Kaggle CLI/account authentication is not ready.
 
-Returns structured log entries for the job or 404.
+## Job history and logs
 
-## GET /jobs/{job_id}/video
+- `GET /jobs?limit=20`: newest jobs, limit 1–100.
+- `GET /jobs/{job_id}`: one job.
+- `GET /jobs/{job_id}/logs`: structured local and Kaggle CLI logs.
 
-Streams the MP4 only when the job status is succeeded and an .mp4 file is registered inside the local outputs directory. Returns 404 otherwise. This milestone does not generate or register output files.
+A worker updates status/progress through `submitting`, `queued`, `running`, `downloading`, then `succeeded` or `failed`. The progress figure is an approximate phase indicator, not a measured GPU progress percentage.
 
-## GET /jobs/{job_id}/download
+## MP4 output
 
-Downloads the MP4 only when the job status is succeeded and an .mp4 file is registered inside the local outputs directory. Returns 404 otherwise. This milestone does not generate or register output files.
+- `GET /jobs/{job_id}/video`: streams the verified output as `video/mp4` with inline disposition.
+- `GET /jobs/{job_id}/download`: downloads the verified output as an attachment.
+
+Both routes return 404 unless the job is `succeeded` and an MP4 file exists in the managed outputs directory. A job is not marked successful until the worker verifies the Kaggle manifest, job ID, expected 25 frames, selected FPS, 1024×576 dimensions, file size, SHA-256, MP4 container signature, and a full FFmpeg decode.
 
 ## Error format
 
-FastAPI validation errors use 422. Missing jobs/files use 404. Invalid image data, unsupported image formats, or mismatched content type use 415. Uploads exceeding the configured limit use 413.
+FastAPI validation errors use 422. Unsupported or invalid image data uses 415. Oversized uploads use 413. Missing resources use 404.
 
-## Not yet exposed
+## Security boundaries
 
-There is deliberately no endpoint to submit, execute, or approve a Kaggle notebook in this milestone. Such an endpoint will be added only after the provider adapter, quota policy, audit logging, and explicit approval workflow are implemented.
+- Kaggle credentials are read only by the backend process.
+- Browser job creation and run requests with an Origin header must match the configured CORS allowlist.
+- Only one Kaggle job runs per backend process.
+- This local app is not a public multi-user service. Public deployment requires authentication, HTTPS, CSRF protection, rate limiting, durable worker/queue recovery and secret management.

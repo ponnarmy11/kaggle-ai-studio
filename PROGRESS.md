@@ -1,39 +1,37 @@
 # Progress
 
-## 2026-12-23 — Repository inspection and local platform foundation
+## 2026-12-23 — Platform foundation
 
-- Inspected the GitHub repository, branches, initial commit, root tree, and README.
-- Confirmed the initial tree had only README.md and no application code or prior test evidence.
-- Created isolated branch feat/local-platform-foundation; main remains unchanged.
-- Selected React + TypeScript + Vite for the browser UI and FastAPI for the backend.
-- Chose SQLite for local persistent job metadata and logs.
-- Implemented local job creation and Pillow-based source-image validation; jobs remain awaiting_approval and are not sent to Kaggle.
-- Added local job history/detail/log APIs, initial progress metadata, and managed-output route guards.
-- Added React workspace source with image preview/drop, input settings, job history, log viewer, and conditional video player/download controls.
-- Changed SVD-XT note text to optional metadata only because the model cannot be controlled through text.
-- Added same-origin allowlist validation for browser job-creation requests and a regression test for cross-origin rejection.
-- Added architecture, API, testing, Kaggle workflow, README, status, and changelog documentation.
-- Reviewed official Kaggle CLI operations: notebook push runs by default; --no-run saves without executing. Remote execution remains unimplemented and disabled.
-- Added SQLite connection cleanup and migration for the progress column.
-- Added CPU-only GitHub Actions for backend tests, frontend build, and Playwright browser/API end-to-end testing.
+- Inspected the GitHub repository; initial tree contained only README.md.
+- Created feat/local-platform-foundation and kept main untouched.
+- Added React/Vite UI, FastAPI backend, SQLite jobs/logs, source-image validation, local job history and browser/API CI.
+- Verified initial backend suite, production build and Playwright flow in hosted CPU-only GitHub Actions.
+
+## 2026-12-23 — Kaggle/SVD-XT implementation
+
+- Added Kaggle CLI dependency and backend-only `KAGGLE_API_TOKEN` / `KAGGLE_USERNAME_SLUG` setup.
+- Added Kaggle account connection status check using the authenticated CLI.
+- Added per-job `POST /jobs/{job_id}/run` endpoint and manual quota/private-upload/model-terms gates.
+- Added single-job background worker: private input dataset, private kernel, T4 accelerator request, status polling, output download.
+- Added `notebooks/svd_xt_inference.py` using Diffusers SVD-XT, FP16, model CPU offload, UNet chunking and decode chunk size 2.
+- Added 25-frame MP4 export, JSON manifest and output validation (job, frame count, FPS, dimensions, size, SHA-256, MP4 signature, complete FFmpeg decode).
+- Added success-only video/download URLs and per-job private dataset/kernel cleanup attempts.
+- Added frontend Kaggle account/quota panel, explicit run button and per-job consent reset.
+- Added tests for approval gates, Kaggle CLI status parsing, private metadata generation, output integrity, MP4 endpoints and UI playback/download wiring.
 
 ## Verification
 
-GitHub Actions run 51264260004 on commit 7ee319479f9d6d0bc5e05cb4dcc059a1268278e:
-- Backend: 8 tests passed in 0.51s with Python 3.12.
-- Frontend: TypeScript check and Vite production build passed.
-- Browser/API E2E: 1 Playwright Chromium test passed in 2.3s. The test opened the UI, confirmed the API connection, uploaded a PNG, created a local job, checked job history/status, and read job logs.
-- All three hosted CPU-only jobs passed.
+- Previous full integration source revision passed 16 backend tests, frontend TypeScript/Vite build, and one Chromium browser/API E2E test on hosted CPU-only CI.
+- Additional MP4 endpoint, run-delegation and video/download browser tests have been added; their fresh CI result is pending.
+- No Kaggle credential or account quota was available, so no remote notebook, GPU inference or real MP4 generation has been run.
 
-## Blockers and not done
+## Remaining runtime acceptance
 
-- No local Windows terminal or D:\\Kaggle-AI-Studio filesystem access is provided by the GitHub connector. A local clone attempt from this environment failed due to github.com DNS/network resolution.
-- No Kaggle account authentication or account-specific GPU quota check.
-- No notebook submission, GPU inference, real MP4 generation, generated-video playback/download test, or public deployment.
-- No PS-AI-SO or D:\\KaggleAgent files, credentials, configurations or deployments were accessed or copied.
+1. Configure the user's Kaggle CLI token/username slug locally.
+2. Confirm the real current quota in the Kaggle account UI.
+3. Run an explicitly approved one-job GPU test.
+4. Verify actual MP4 playback/download and remote resource cleanup in that account.
 
-## Next engineering milestones
+## Environment boundary
 
-1. Build the controlled Kaggle adapter and account-quota/approval policy.
-2. Add the SVD-XT image-to-video notebook/pipeline and controlled output transfer.
-3. Validate an actual MP4 file before marking a job succeeded.
+The GitHub connector does not access the user's local Windows drives. `D:\\Kaggle-AI-Studio` and other local folders were not inspected or modified. No PS-AI-SO or D:\\KaggleAgent content/credentials were copied.
