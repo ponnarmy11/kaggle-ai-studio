@@ -174,6 +174,10 @@ function App() {
         })
       });
       setLaunchMessage("Kaggle accepted job " + shortId(job.id) + ". Track its progress in Recent jobs.");
+      // Approval is scoped to this submission; require fresh consent for every job.
+      setQuotaConfirmed(false);
+      setPrivateUploadConfirmed(false);
+      setModelTermsConfirmed(false);
       await refresh();
     } catch (requestError) {
       setLaunchError(requestError instanceof Error ? requestError.message : "Unable to submit this Kaggle job.");
