@@ -62,13 +62,15 @@ The test uses a temporary .e2e-storage directory and never connects to Kaggle. I
 
 ## Verified hosted CI
 
-GitHub Actions run 51262740180 on commit 34f5e3f613805aa1f923f433c8b0770d51510775:
-- Backend: 7 passed in 0.41s using Python 3.12 and httpx2.
-- Frontend: TypeScript check and Vite production build passed using Node 22.
+GitHub Actions run 51263276747 on commit e053b16e015fa075e30c53236e4df24a439966a6:
+- Backend: 7 passed using Python 3.12 and httpx2.
+- Frontend: TypeScript check and Vite 8.4.5 production build passed using Node 22.
+- Browser/API E2E: 1 Playwright Chromium test passed in 3.1s.
+- All three jobs completed successfully.
 - npm audit: 0 vulnerabilities.
 
-Pull request run 51262743828 also reports both jobs successful.
+The run was triggered by a push and used hosted CPU-only GitHub Actions runners.
 
 ## Not yet verified
 
-The connector does not expose the user's Windows shell/filesystem, and the execution container could not resolve github.com during a local clone attempt. Manual local browser interaction, Kaggle integration, SVD-XT inference, and real MP4 integrity/playback/download remain untested. The automated Playwright browser/API test has been added; its first CI run is pending.
+The connector does not expose the user's Windows shell/filesystem, and the execution container could not resolve github.com during a local clone attempt. Manual local browser interaction, Kaggle integration, SVD-XT inference, and real MP4 integrity/playback/download remain untested. The automated Playwright browser/API test passed in GitHub Actions run 51263276747 on commit e053b16e015fa075e30c53236e4df24a439966a6. Result: 1 passed in 3.1s. It opened the UI in Chromium, confirmed the API connection, uploaded a PNG, created a local job, checked the history/status, and read the job log.
