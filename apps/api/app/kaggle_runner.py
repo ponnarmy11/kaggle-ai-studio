@@ -168,8 +168,8 @@ class KaggleRunner:
         job_id = str(job["id"])
         dataset_ref = ""
         dataset_dir: Path | None = None
-        dataset_created = False
-        kernel_created = False
+        dataset_create_attempted = False
+        kernel_push_attempted = False
         kernel_ref = ""
         try:
             self.store.add_log(job_id, "info", "Preparing a private Kaggle input dataset.")
@@ -188,6 +188,7 @@ class KaggleRunner:
                 progress=10,
             )
 
+            dataset_create_attempted = True
             created = self._command(
                 ["datasets", "create", "--path", str(dataset_dir), "--quiet", "--dir-mode", "zip"],
                 cwd=dataset_dir,
@@ -196,13 +197,13 @@ class KaggleRunner:
             self._log_command(job_id, "Private dataset upload", created)
             if created.returncode != 0:
                 raise RuntimeError("Kaggle private input dataset upload failed.")
-            dataset_created = True
             self.store.add_log(job_id, "info", f"Private input dataset uploaded: {dataset_ref}")
             self._wait_for_dataset(dataset_ref)
 
             self.store.update_job(job_id, status="queued", progress=18)
             self.store.add_log(job_id, "info", "Submitting the SVD-XT notebook to the Kaggle T4 GPU.")
             self.store.update_job(job_id, status="running", progress=25)
+            kernel_push_attempted = True
             pushed = self._command(
                 [
                     "kernels", "push", "--path", str(kernel_dir),
@@ -215,8 +216,6 @@ class KaggleRunner:
             self._log_command(job_id, "Kaggle notebook run", pushed)
             if pushed.returncode != 0:
                 raise RuntimeError("Kaggle rejected the notebook submission or the run failed.")
-            kernel_created = True
-
             self._wait_for_kernel(kernel_ref, job_id)
             self.store.update_job(job_id, status="downloading", progress=88)
 
@@ -255,18 +254,29 @@ class KaggleRunner:
             self.store.add_log(job_id, "error", message[:1000])
             logging.getLogger("kaggle_ai_studio").exception("Kaggle job %s failed.", job_id)
         finally:
-            if kernel_created and kernel_ref:
+            if kernel_push_attempted and kernel_ref:
                 try:
-                    deleted_kernel = self._command(["kernels", "delete", kernel_ref, "--yes"], timeout=180)
-                    self._log_command(job_id, "Private kernel cleanup", deleted_kernel)
-                    if deleted_kernel.returncode == 0:
-                        self.store.add_log(job_id, "info", "Private Kaggle kernel and remote output deleted after processing.")
+                    remote_status = self._command(["kernels", "status", kernel_ref], timeout=60)
+                    remote_state = parse_kernel_status(
+                        self._safe_output((remote_status.stdout or "") + "\\n" + (remote_status.stderr or ""))
+                    )
+                    if remote_state == "running":
+                        self.store.add_log(
+                            job_id,
+                            "warning",
+                            "Kaggle still reports this kernel as queued/running. It was not deleted; review Kaggle Notebooks and remove it after it stops.",
+                        )
                     else:
-                        self.store.add_log(job_id, "warning", "Kaggle could not confirm deletion of the private kernel/output. Review Kaggle Notebooks.")
+                        deleted_kernel = self._command(["kernels", "delete", kernel_ref, "--yes"], timeout=180)
+                        self._log_command(job_id, "Private kernel cleanup", deleted_kernel)
+                        if deleted_kernel.returncode == 0:
+                            self.store.add_log(job_id, "info", "Private Kaggle kernel and remote output deleted after processing.")
+                        else:
+                            self.store.add_log(job_id, "warning", "Kaggle could not confirm deletion of the private kernel/output. Review Kaggle Notebooks.")
                 except Exception:
                     self.store.add_log(job_id, "warning", "Private Kaggle kernel cleanup could not be verified.")
 
-            if dataset_created and dataset_ref:
+            if dataset_create_attempted and dataset_ref:
                 try:
                     deleted = self._command(["datasets", "delete", dataset_ref, "--yes"], timeout=180)
                     self._log_command(job_id, "Private input cleanup", deleted)
