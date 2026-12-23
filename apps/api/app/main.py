@@ -12,6 +12,10 @@ from io import BytesIO
 from pathlib import Path
 from typing import Annotated, Any
 
+from pydantic import BaseModel, Field
+
+from .kaggle_runner import KaggleRunner, validate_run_confirmation, MAX_RUN_HOURS
+
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -95,6 +99,10 @@ class JobStore:
                     motion_bucket_id INTEGER NOT NULL,
                     fps INTEGER NOT NULL,
                     progress INTEGER NOT NULL DEFAULT 0,
+                    provider TEXT NOT NULL DEFAULT 'local',
+                    kaggle_kernel_ref TEXT,
+                    kaggle_dataset_ref TEXT,
+                    quota_remaining_hours REAL,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     error_message TEXT
@@ -105,10 +113,16 @@ class JobStore:
                 row["name"]
                 for row in connection.execute("PRAGMA table_info(jobs)").fetchall()
             }
-            if "progress" not in job_columns:
-                connection.execute(
-                    "ALTER TABLE jobs ADD COLUMN progress INTEGER NOT NULL DEFAULT 0"
-                )
+            migrations = {
+                "progress": "ALTER TABLE jobs ADD COLUMN progress INTEGER NOT NULL DEFAULT 0",
+                "provider": "ALTER TABLE jobs ADD COLUMN provider TEXT NOT NULL DEFAULT 'local'",
+                "kaggle_kernel_ref": "ALTER TABLE jobs ADD COLUMN kaggle_kernel_ref TEXT",
+                "kaggle_dataset_ref": "ALTER TABLE jobs ADD COLUMN kaggle_dataset_ref TEXT",
+                "quota_remaining_hours": "ALTER TABLE jobs ADD COLUMN quota_remaining_hours REAL",
+            }
+            for column, sql in migrations.items():
+                if column not in job_columns:
+                    connection.execute(sql)
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS job_logs (
@@ -194,6 +208,10 @@ class JobStore:
             "motion_bucket_id": row["motion_bucket_id"],
             "fps": row["fps"],
             "progress": row["progress"],
+            "provider": row["provider"],
+            "kaggle_kernel_ref": row["kaggle_kernel_ref"],
+            "kaggle_dataset_ref": row["kaggle_dataset_ref"],
+            "quota_remaining_hours": row["quota_remaining_hours"],
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
             "error_message": row["error_message"],
@@ -201,6 +219,53 @@ class JobStore:
             "video_url": f"/api/v1/jobs/{row['id']}/video" if output_ready else None,
             "download_url": f"/api/v1/jobs/{row['id']}/download" if output_ready else None,
         }
+
+    def get_source_image_path(self, job_id: str) -> Path | None:
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT source_image_path FROM jobs WHERE id = ?", (job_id,)
+            ).fetchone()
+        if not row:
+            return None
+        path = Path(row["source_image_path"]).resolve()
+        if path.parent != self.upload_dir.resolve() or not path.is_file():
+            return None
+        return path
+
+    def update_job(self, job_id: str, **fields: Any) -> None:
+        allowed = {
+            "status",
+            "progress",
+            "provider",
+            "kaggle_kernel_ref",
+            "kaggle_dataset_ref",
+            "quota_remaining_hours",
+            "output_path",
+            "error_message",
+        }
+        updates = {key: value for key, value in fields.items() if key in allowed}
+        if "output_path" in updates and updates["output_path"]:
+            output = Path(str(updates["output_path"])).resolve()
+            if output.parent != self.output_dir.resolve() or output.suffix.lower() != ".mp4":
+                raise ValueError("Output path must be a managed MP4 under the outputs directory.")
+            updates["output_path"] = str(output)
+        if not updates:
+            return
+        updates["updated_at"] = utc_now()
+        assignments = ", ".join(f"{key} = ?" for key in updates)
+        values = list(updates.values()) + [job_id]
+        with self._connection() as connection:
+            connection.execute(f"UPDATE jobs SET {assignments} WHERE id = ?", values)
+
+    def add_log(self, job_id: str, level: str, message: str) -> None:
+        with self._connection() as connection:
+            connection.execute(
+                """
+                INSERT INTO job_logs (job_id, level, message, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (job_id, level, message[:4000], utc_now()),
+            )
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:
         with self._connection() as connection:
@@ -241,6 +306,13 @@ class JobStore:
         return path
 
 
+class RunConfirmation(BaseModel):
+    quota_remaining_hours: float = Field(ge=0, le=168)
+    quota_confirmed: bool = False
+    private_upload_confirmed: bool = False
+    model_terms_confirmed: bool = False
+
+
 def create_app(data_dir: str | Path | None = None) -> FastAPI:
     if data_dir is None:
         default_data_dir = Path(__file__).resolve().parents[3] / "storage"
@@ -262,6 +334,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         description="Local-safe job management API. Remote execution is disabled.",
     )
     app.state.store = JobStore(data_dir)
+    app.state.kaggle_runner = KaggleRunner(app.state.store, data_dir)
 
     app.add_middleware(
         CORSMiddleware,
@@ -341,6 +414,62 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         except (OSError, sqlite3.Error):
             logger.exception("Could not persist a local job.")
             raise HTTPException(status_code=500, detail="Could not save the job locally.") from None
+
+    @app.get("/api/v1/providers/kaggle/status")
+    def kaggle_provider_status() -> dict[str, Any]:
+        return app.state.kaggle_runner.status()
+
+    @app.post("/api/v1/jobs/{job_id}/run", status_code=202)
+    def run_job(
+        job_id: str,
+        confirmation: RunConfirmation,
+        request: Request,
+    ) -> dict[str, Any]:
+        request_origin = request.headers.get("origin")
+        if request_origin and request_origin not in origins:
+            raise HTTPException(status_code=403, detail="Untrusted browser origin.")
+
+        job = app.state.store.get_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Job not found.")
+        if job["status"] != "awaiting_approval":
+            raise HTTPException(status_code=409, detail="Only a newly saved local job can be submitted.")
+        if not app.state.store.get_source_image_path(job_id):
+            raise HTTPException(status_code=409, detail="The saved source image is missing.")
+
+        confirmation_error = validate_run_confirmation(
+            confirmation.quota_remaining_hours,
+            confirmation.quota_confirmed,
+            confirmation.private_upload_confirmed,
+            confirmation.model_terms_confirmed,
+        )
+        if confirmation_error:
+            raise HTTPException(status_code=422, detail=confirmation_error)
+
+        provider = app.state.kaggle_runner.status()
+        if not provider["ready"]:
+            raise HTTPException(status_code=503, detail=provider["message"])
+
+        app.state.store.update_job(
+            job_id,
+            status="submitting",
+            progress=1,
+            provider="kaggle",
+            quota_remaining_hours=confirmation.quota_remaining_hours,
+        )
+        app.state.store.add_log(
+            job_id,
+            "warning",
+            f"User confirmed at least {MAX_RUN_HOURS:.0f} GPU quota hours, private image transfer, and model terms.",
+        )
+        started, message = app.state.kaggle_runner.start(
+            app.state.store.get_job(job_id),
+            confirmation.quota_remaining_hours,
+        )
+        if not started:
+            app.state.store.update_job(job_id, status="awaiting_approval", progress=0)
+            raise HTTPException(status_code=409, detail=message)
+        return app.state.store.get_job(job_id)
 
     @app.get("/api/v1/jobs")
     def list_jobs(limit: Annotated[int, Query(ge=1, le=100)] = 20) -> dict[str, Any]:
