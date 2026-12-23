@@ -22,9 +22,9 @@
 ## Approved Kaggle execution path
 
 1. The browser reads the backend's Kaggle CLI/account readiness endpoint.
-2. User checks the real remaining GPU quota in the Kaggle account UI and enters it.
-3. User separately confirms quota, private source-image transfer and the SVD-XT model terms for that job.
-4. Backend revalidates all confirmations and performs an authenticated Kaggle CLI check immediately before submission.
+2. Backend executes `kaggle quota --format json` and returns live GPU hours used/remaining/total and the next quota refresh time.
+3. User reviews the displayed account-specific quota and separately confirms quota approval, private source-image transfer and the SVD-XT model terms for that job.
+4. Backend fetches the quota again immediately before submission and blocks the run unless the authenticated response reports at least three hours remaining.
 5. Worker stages one image and a generated `job.json` in a per-job folder.
 6. Worker creates a private Kaggle dataset (the CLI's default; `--public` is not used).
 7. Worker creates/updates a private Kaggle script kernel referencing that dataset.
@@ -61,7 +61,7 @@ Progress is a rough phase indicator. It is not a measured GPU percentage.
 
 ## Quota and account verification
 
-Kaggle account authentication is tested by a server-side CLI request. Remaining GPU quota is not obtained from the CLI in this integration. The UI therefore requires a user to check the account's current quota and attest to it before each submission. The worker requires at least three hours because it caps a run at three hours. Remaining quota does not guarantee that an accelerator is immediately available.
+Kaggle account authentication and live account-specific GPU quota are tested server-side through the CLI. The quota panel displays the `kaggle quota --format json` result. The backend refreshes that result again at submission time and requires at least three remaining hours because the worker caps a run at three hours. Remaining quota does not guarantee that an accelerator is immediately available.
 
 ## Storage
 

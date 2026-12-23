@@ -20,7 +20,8 @@ Coverage includes:
 - SQLite schema migrations;
 - same-origin request protection;
 - Kaggle readiness and credential redaction;
-- quota threshold and three explicit per-job approvals;
+- parsing of the Kaggle CLI's structured live GPU quota response;
+- live quota threshold and three explicit per-job approvals;
 - authenticated-provider gate before run submission;
 - Kaggle CLI status parser;
 - private dataset/kernel metadata generation;
@@ -70,9 +71,9 @@ CI uses CPU-only hosted runners and no Kaggle credentials. It never submits or e
 1. Add `KAGGLE_USERNAME_SLUG` and `KAGGLE_API_TOKEN` to the local git-ignored `.env`, or use `kaggle auth login` in the backend's Windows user account.
 2. Start backend and frontend as documented in the README.
 3. Confirm the UI reports Kaggle account verified.
-4. Check the current GPU quota in Kaggle; enter the real remaining hours (at least 3.0).
+4. Confirm the Kaggle panel displays the live GPU used/remaining/total hours and refresh time returned by `kaggle quota --format json`.
 5. Create a source-image job and provide the three per-job confirmations.
-6. Run one test job on Kaggle. Confirm job transitions, logs, output retrieval, and cleanup.
+6. Run one test job on Kaggle. Confirm the backend refreshed quota before submission, then verify job transitions, logs, output retrieval and cleanup.
 7. Check the final local MP4 with a browser and download it. Confirm the worker logs report full FFmpeg decode success.
 
 This manual acceptance test has not yet been run in this session: no Kaggle credential or account quota was available.

@@ -8,7 +8,7 @@ A standalone local web application for image-to-video jobs using Stability AI St
 - FastAPI backend with SQLite job history and structured logs.
 - Validated JPEG/PNG/WebP source image upload.
 - Kaggle CLI account connection check on the backend.
-- Per-job manual GPU quota, private-image-upload, and SVD-XT licence confirmations.
+- Live account-specific GPU quota fetched with `kaggle quota --format json`, plus per-job private-image-upload and SVD-XT licence confirmations.
 - Private per-job Kaggle input dataset and private GPU kernel.
 - SVD-XT image-to-video inference script, 25-frame MP4 export and manifest.
 - MP4 verification using output manifest, SHA-256, MP4 container signature and full FFmpeg decode.
@@ -80,9 +80,9 @@ The Kaggle panel should show **ACCOUNT VERIFIED** only after the backend CLI con
 ## Run a real SVD-XT job
 
 1. Create a job with a source image. The image is stored locally first; no Kaggle request is made at this step.
-2. In the Kaggle panel, open Kaggle and check the current account's available GPU quota in its notebook/session UI.
-3. Enter the current remaining quota in hours. The app requires at least **3.0 hours** because the worker caps a run at three hours. The app does not obtain quota automatically from the Kaggle CLI.
-4. For that job, confirm all three items: quota checked, permission to upload the source image/settings to a **private** Kaggle dataset, and acceptance of the SVD-XT model terms.
+2. The Kaggle panel fetches the account's current GPU quota through the authenticated CLI command `kaggle quota --format json`. It displays GPU hours used, remaining, total and quota refresh time.
+3. Review the live quota. The app requires at least **3.0 remaining GPU hours** because the worker caps a run at three hours. The backend fetches quota again immediately before submission; the browser cannot override the reported amount.
+4. For that job, confirm all three items: review/approval of the live quota, permission to upload the source image/settings to a **private** Kaggle dataset, and acceptance of the SVD-XT model terms.
 5. Click **Run on Kaggle** on that job. This explicitly submits a private Kaggle dataset and starts a T4 kernel. Kaggle may still reject the accelerator or run due to account/resource restrictions.
 6. Watch the job state, progress and logs in Recent jobs.
 7. A video player and **Download MP4** link appear only after the backend has checked the output manifest, SHA-256, MP4 signature and full video decode, then set the job to `succeeded`.
@@ -123,7 +123,7 @@ GitHub Actions runs all three checks on hosted CPU-only runners. CI does not rec
 - Both development servers bind to loopback.
 - Kaggle credentials are backend-only and are not returned by API status/config.
 - A run cannot be submitted until the API confirms Kaggle CLI authentication and the user confirms quota, private input upload, and model terms.
-- The current quota policy is a manual user attestation; it is not an automated account-quota API.
+- Current GPU quota is fetched from Kaggle's authenticated CLI quota API and checked again immediately before each submission.
 - No public deployment is configured. Do not expose this local API publicly without authentication, HTTPS, CSRF protection, rate limiting, persistent job orchestration and a secrets manager.
 
 See `docs/ARCHITECTURE.md`, `docs/API_SPEC.md`, `docs/KAGGLE_WORKFLOW.md`, `docs/TESTING.md`, `STATUS_REPORT.md`, and `PROGRESS.md`.

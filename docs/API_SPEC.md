@@ -20,11 +20,12 @@ Returns non-secret browser configuration, including the model ID, accepted image
 Checks whether:
 - the Kaggle CLI is available in the backend environment,
 - `KAGGLE_USERNAME_SLUG` is configured and syntactically valid,
-- the CLI can run an authenticated `kernels list --mine` request.
+- the CLI can run an authenticated `kernels list --mine` request,
+- `kaggle quota --format json` returns the current GPU quota.
 
-Returns account readiness, CLI version, configured username slug, manual quota-check policy, and a user-facing message. No token or secret is returned.
+Returns account readiness, CLI version, configured username slug, GPU used/remaining/total hours and quota refresh timestamp. No token or secret is returned. The frontend only displays the structured quota result; it does not accept a user-supplied replacement value.
 
-**Quota limitation:** the Kaggle CLI does not provide the user's remaining GPU-hour balance in this integration. The UI therefore requires the user to check the actual account quota in Kaggle and attest to the remaining hours before each job. The API validates the submitted value and required confirmations; it does not independently verify the Kaggle account's quota.
+The quota command is an account-specific authenticated API query, not a fixed public quota assumption. If Kaggle returns no GPU quota or the command fails, provider readiness is false and runs remain blocked.
 
 ## POST /jobs
 
@@ -45,7 +46,6 @@ Starts one separately approved Kaggle run. Request body:
 
 ```json
 {
-  "quota_remaining_hours": 3.0,
   "quota_confirmed": true,
   "private_upload_confirmed": true,
   "model_terms_confirmed": true
@@ -55,8 +55,8 @@ Starts one separately approved Kaggle run. Request body:
 Requirements:
 - job exists and is still `awaiting_approval`;
 - source image still exists in the managed local uploads folder;
-- the account reports a ready/authenticated Kaggle CLI;
-- `quota_remaining_hours` is finite, within 0–168, and at least 3.0;
+- the account reports a ready/authenticated Kaggle CLI and a live GPU quota response;
+- the freshly fetched `gpu_quota_remaining_hours` is at least 3.0;
 - all three per-job confirmations are true;
 - the local single-job worker is not already occupied.
 
@@ -66,7 +66,7 @@ Possible errors:
 - 403: request Origin is not in the configured local allowlist.
 - 404: job not found.
 - 409: job is not in a submittable state or the local worker is busy.
-- 422: insufficient quota or missing confirmation.
+- 422: insufficient live quota or missing confirmation.
 - 503: Kaggle CLI/account authentication is not ready.
 
 ## Job history and logs

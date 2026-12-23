@@ -17,7 +17,7 @@ Updated: 2026-12-23
 - [x] JPEG/PNG/WebP validation, 10 MiB limit and 40 MP cap.
 - [x] Kaggle CLI availability/authentication status endpoint.
 - [x] Private per-job Kaggle dataset and private kernel creation.
-- [x] Per-job approval gate: manually attested quota (minimum 3 hours), private source-image upload consent and model terms consent.
+- [x] Per-job approval gate: live account-specific GPU quota from `kaggle quota --format json` (minimum 3 hours), private source-image upload consent and model terms consent.
 - [x] SVD-XT Diffusers GPU script with 25-frame MP4 export.
 - [x] Kaggle status polling and output download.
 - [x] MP4 manifest/job ID/frame/FPS/dimensions/size/SHA-256/container validation and full FFmpeg decode before success.
@@ -44,7 +44,7 @@ The latest additions are undergoing a fresh CI run. See the PR's Checks tab for 
 
 These are **not** claimed as completed:
 - Real Kaggle account authentication in the user's Windows environment.
-- Actual account-specific remaining GPU quota (the app's CLI integration requires manual confirmation because no quota balance is obtained from the CLI).
+- A real account-specific GPU quota response from the user's Kaggle account (the source now calls the quota CLI endpoint, but no user credential was available in this session).
 - A real GPU inference session on the user's account.
 - A real SVD-XT-generated MP4, verified with the full FFmpeg decode, and actual playback/download of that generated file.
 
@@ -57,4 +57,4 @@ These are **not** claimed as completed:
 
 ## Next required acceptance step
 
-Configure Kaggle credentials in the local git-ignored `.env`, start the app, check the current GPU quota in Kaggle and run one explicitly approved test job from the UI. Do not paste the API token into chat.
+Configure Kaggle credentials in the local git-ignored `.env`, start the app, verify the live quota displayed by the Kaggle panel, and run one explicitly approved test job from the UI. Do not paste the API token into chat.

@@ -6,7 +6,7 @@ Reviewed against the official Kaggle CLI 2.2.6+ documentation and current Huggin
 
 The backend uses the official Kaggle CLI. Current CLI authentication supports a server-side `KAGGLE_API_TOKEN` or the interactive `kaggle auth login` flow. The account URL slug is separately configured as `KAGGLE_USERNAME_SLUG`, because it is used to name per-job Kaggle datasets and kernels.
 
-The app checks `kaggle --version` and an authenticated `kaggle kernels list --mine` request. It does not expose or log credentials. Configure auth in the backend process only; never put tokens in Vite variables, browser storage, dataset files, notebooks, logs or Git.
+The app checks `kaggle --version`, an authenticated `kaggle kernels list --mine` request, and `kaggle quota --format json` for live GPU quota. It does not expose or log credentials. Configure auth in the backend process only; never put tokens in Vite variables, browser storage, dataset files, notebooks, logs or Git.
 
 ## Private input dataset
 
@@ -20,13 +20,15 @@ If either deletion fails, a warning is saved in the job logs. Check Kaggle Noteb
 
 ## Run approval and quota
 
-The official CLI does not provide a remaining GPU-hour balance in this integration. Kaggle quota can vary and must be checked in the user's actual account UI before a run. The UI asks the user to:
-1. enter the current remaining quota in hours;
-2. attest that the account quota was checked;
+The current Kaggle CLI exposes the account-specific weekly GPU/TPU quota through `kaggle quota --format json`. The backend runs this command after authentication and parses the GPU row's used, remaining, total and refresh time. It refreshes quota again immediately before each run submission. A missing/malformed quota response blocks the run; the browser cannot submit its own quota figure.
+
+The UI asks the user to:
+1. review the live account-specific GPU quota displayed by the backend;
+2. confirm that the reported quota is sufficient for this run;
 3. explicitly allow this job's source image/settings to be uploaded to a private Kaggle dataset;
 4. accept the SVD-XT model licence/use terms.
 
-The backend requires at least 3.0 hours because it sets a three-hour kernel timeout. This is a local app safety threshold, not a claim about Kaggle's quota policy. Quota remaining alone does not guarantee that the selected accelerator is immediately available.
+The backend requires at least 3.0 hours because it sets a three-hour kernel timeout. This is a local app safety threshold, not a claim about Kaggle's weekly quota policy. Quota remaining alone does not guarantee that the selected accelerator is immediately available.
 
 ## Notebook execution
 
@@ -79,4 +81,4 @@ Only then does the backend set the managed output path and the browser exposes t
 
 ## Verification boundary
 
-Source code and CPU-only tests cover the CLI orchestration logic, confirmation gates, private resource metadata and MP4 validation. No Kaggle account credential, account-specific quota, GPU run or real generated MP4 has been used in this development session. A real end-to-end Kaggle run remains pending until the user configures the backend credential and confirms their current account quota.
+Source code and CPU-only tests cover the CLI orchestration logic, confirmation gates, private resource metadata and MP4 validation. The quota parser and live quota gate are covered by mocked CPU tests. No Kaggle account credential, real account-specific quota response, GPU run or real generated MP4 has been used in this development session. A real end-to-end Kaggle run remains pending until the user configures the backend credential and confirms their current account quota.

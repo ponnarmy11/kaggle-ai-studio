@@ -11,13 +11,13 @@
 
 - Added Kaggle CLI dependency and backend-only `KAGGLE_API_TOKEN` / `KAGGLE_USERNAME_SLUG` setup.
 - Added Kaggle account connection status check using the authenticated CLI.
-- Added per-job `POST /jobs/{job_id}/run` endpoint and manual quota/private-upload/model-terms gates.
+- Added per-job `POST /jobs/{job_id}/run` endpoint with live GPU quota/private-upload/model-terms gates.
 - Added single-job background worker: private input dataset, private kernel, T4 accelerator request, status polling, output download.
 - Added `notebooks/svd_xt_inference.py` using Diffusers SVD-XT, FP16, model CPU offload, UNet chunking and decode chunk size 2.
 - Added 25-frame MP4 export, JSON manifest and output validation (job, frame count, FPS, dimensions, size, SHA-256, MP4 signature, complete FFmpeg decode).
 - Added success-only video/download URLs and per-job private dataset/kernel cleanup attempts.
 - Added frontend Kaggle account/quota panel, explicit run button and per-job consent reset.
-- Added tests for approval gates, Kaggle CLI status parsing, private metadata generation, output integrity, MP4 endpoints and UI playback/download wiring.
+- Added tests for approval gates, Kaggle CLI status and live GPU quota parsing, private metadata generation, output integrity, MP4 endpoints and UI playback/download wiring.
 
 ## Verification
 
@@ -28,7 +28,7 @@
 ## Remaining runtime acceptance
 
 1. Configure the user's Kaggle CLI token/username slug locally.
-2. Confirm the real current quota in the Kaggle account UI.
+2. Verify the real current quota fetched from the Kaggle account CLI endpoint.
 3. Run an explicitly approved one-job GPU test.
 4. Verify actual MP4 playback/download and remote resource cleanup in that account.
 
