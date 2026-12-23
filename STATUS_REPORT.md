@@ -28,17 +28,13 @@ Updated: 2026-12-23
 
 ## Verified checks
 
-The previous full Kaggle integration source commit passed:
-- Backend: 16 tests.
-- Frontend: TypeScript and Vite production build.
-- Browser/API: 1 Chromium E2E test.
+GitHub Actions run **51271466227** on commit `b076f9631691d83c99f658a2891cd859c3598872`:
+- Backend: **20 tests passed in 0.56s**.
+- Frontend: TypeScript check and Vite production build passed.
+- Browser/API: **2 Playwright Chromium tests passed in 3.6s**, including local job creation/logs and video player/download-link wiring.
+- All three hosted CPU-only CI jobs completed successfully.
 
-Additional tests now cover:
-- registered MP4 stream and download endpoints;
-- the approved run endpoint delegation using a fake runner;
-- an E2E video element and download-link fixture.
-
-The latest additions are undergoing a fresh CI run. See the PR's Checks tab for the current result.
+These checks validate the local API, live-quota parser and approval gates using mocked CLI/account values, private resource metadata, MP4 validation, and browser playback/download wiring. They do not substitute for a real Kaggle GPU run.
 
 ## Still requires the user's Kaggle account
 
