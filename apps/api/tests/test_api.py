@@ -256,3 +256,77 @@ def test_run_confirmation_helper_requires_three_hours_and_three_consents():
     assert validate_run_confirmation(3.0, True, False, True) is not None
     assert validate_run_confirmation(3.0, True, True, False) is not None
     assert validate_run_confirmation(3.0, True, True, True) is None
+
+
+
+def test_private_kaggle_job_resources_are_scoped_to_one_job(tmp_path, monkeypatch):
+    import json
+
+    from app.kaggle_runner import KaggleRunner
+
+    monkeypatch.setenv("KAGGLE_USERNAME_SLUG", "test-owner")
+    client = make_client(tmp_path)
+    created = client.post(
+        "/api/v1/jobs",
+        data={"prompt": "private input test"},
+        files={"source_image": ("scene.png", PNG_BYTES, "image/png")},
+    )
+    assert created.status_code == 201
+
+    runner = KaggleRunner(client.app.state.store, tmp_path)
+    dataset_dir, kernel_dir, dataset_ref, kernel_ref = runner._prepare_resources(created.json())
+
+    dataset_meta = json.loads((dataset_dir / "dataset-metadata.json").read_text(encoding="utf-8"))
+    kernel_meta = json.loads((kernel_dir / "kernel-metadata.json").read_text(encoding="utf-8"))
+    job_meta = json.loads((dataset_dir / "job.json").read_text(encoding="utf-8"))
+
+    assert dataset_meta["id"] == dataset_ref
+    assert dataset_meta["licenses"][0]["name"] == "other"
+    assert kernel_meta["id"] == kernel_ref
+    assert kernel_meta["is_private"] == "true"
+    assert kernel_meta["enable_gpu"] == "true"
+    assert kernel_meta["enable_internet"] == "true"
+    assert kernel_meta["dataset_sources"] == [dataset_ref]
+    assert job_meta["job_id"] == created.json()["id"]
+    assert (dataset_dir / job_meta["image_file"]).is_file()
+
+
+def test_mp4_output_validation_requires_manifest_hash_and_container(tmp_path):
+    import hashlib
+    import json
+
+    from app.kaggle_runner import KaggleRunner
+
+    client = make_client(tmp_path)
+    runner = KaggleRunner(client.app.state.store, tmp_path)
+    job_id = "12345678-1234-1234-1234-123456789abc"
+    output_dir = tmp_path / "fake-kaggle-output"
+    output_dir.mkdir()
+
+    fake_mp4 = output_dir / f"{job_id}.mp4"
+    data = b"\x00\x00\x00\x18ftypisom" + b"fake-mp4-payload"
+    fake_mp4.write_bytes(data)
+    manifest = {
+        "job_id": job_id,
+        "status": "succeeded",
+        "num_frames": 25,
+        "fps": 7,
+        "width": 1024,
+        "height": 576,
+        "video_size_bytes": len(data),
+        "video_sha256": hashlib.sha256(data).hexdigest(),
+    }
+    (output_dir / "job_result.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    video, result = runner._find_and_validate_output(job_id, output_dir, 7)
+    assert video == fake_mp4
+    assert result["num_frames"] == 25
+
+    manifest["video_sha256"] = "0" * 64
+    (output_dir / "job_result.json").write_text(json.dumps(manifest), encoding="utf-8")
+    try:
+        runner._find_and_validate_output(job_id, output_dir, 7)
+    except RuntimeError as exc:
+        assert "SHA-256" in str(exc)
+    else:
+        raise AssertionError("A mismatched MP4 manifest hash must be rejected.")
