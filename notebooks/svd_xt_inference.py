@@ -75,7 +75,7 @@ def main() -> None:
         generated = pipe(
             image,
             num_frames=25,
-            fps=7,
+            fps=fps,
             motion_bucket_id=motion_bucket_id,
             noise_aug_strength=noise_aug_strength,
             decode_chunk_size=2,
