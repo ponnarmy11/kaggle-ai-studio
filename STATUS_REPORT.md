@@ -36,11 +36,11 @@ GitHub Actions run 51262740180 on commit 34f5e3f613805aa1f923f433c8b0770d5151077
 - npm audit: 0 vulnerabilities.
 - Pull-request validation run 51262743828: both jobs succeeded.
 
-These are hosted CPU-only CI checks. They do not prove browser manual testing, Kaggle execution, model inference, or MP4 playback.
+These are hosted CPU-only CI checks, including an automated Chromium browser/API test. They do not prove manual testing on the user's Windows PC, Kaggle execution, model inference, or playback/download of an SVD-XT-generated MP4.
 
 ## Not yet verified / not implemented
 
-- First Playwright browser/API E2E workflow result (workflow was just added; run pending).
+- Actual generated MP4, MP4 container validation, playback of a generated file, and download.
 - Kaggle account authentication and account-specific GPU quota check.
 - Controlled Kaggle notebook save/submit/status/output adapter.
 - SVD-XT model loading and inference workflow.
