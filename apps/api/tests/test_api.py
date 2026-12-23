@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.main import create_app
-from app.kaggle_runner import MAX_RUN_HOURS, parse_kernel_status, validate_run_confirmation
+from app.kaggle_runner import MAX_RUN_HOURS, parse_kaggle_quota, parse_kernel_status, validate_run_confirmation
 
 
 def valid_png() -> bytes:
@@ -171,12 +171,14 @@ def test_kaggle_status_does_not_expose_credentials_when_cli_is_missing(tmp_path)
     payload = response.json()
     assert payload["provider"] == "kaggle"
     assert payload["ready"] is False
-    assert payload["quota_check"] == "manual_required"
+    assert payload["quota_check"] == "live_cli"
+    assert payload["quota_available"] is False
+    assert payload["gpu_quota_remaining_hours"] is None
     assert "token" not in payload
     assert "secret" not in payload
 
 
-def test_kaggle_run_rejects_insufficient_manual_quota(tmp_path):
+def test_kaggle_run_rejects_insufficient_live_quota(tmp_path):
     client = make_client(tmp_path)
     created = client.post(
         "/api/v1/jobs",
@@ -185,10 +187,17 @@ def test_kaggle_run_rejects_insufficient_manual_quota(tmp_path):
     )
     job_id = created.json()["id"]
 
+    class LowQuotaRunner:
+        def status(self):
+            return {"ready": True, "gpu_quota_remaining_hours": MAX_RUN_HOURS - 0.1}
+
+        def start(self, job, quota_remaining_hours):
+            raise AssertionError("A job must not start with insufficient live quota.")
+
+    client.app.state.kaggle_runner = LowQuotaRunner()
     response = client.post(
         f"/api/v1/jobs/{job_id}/run",
         json={
-            "quota_remaining_hours": MAX_RUN_HOURS - 0.1,
             "quota_confirmed": True,
             "private_upload_confirmed": True,
             "model_terms_confirmed": True,
@@ -209,10 +218,17 @@ def test_kaggle_run_requires_all_explicit_confirmations(tmp_path):
     )
     job_id = created.json()["id"]
 
+    class ReadyQuotaRunner:
+        def status(self):
+            return {"ready": True, "gpu_quota_remaining_hours": MAX_RUN_HOURS}
+
+        def start(self, job, quota_remaining_hours):
+            raise AssertionError("A job must not start without explicit consent.")
+
+    client.app.state.kaggle_runner = ReadyQuotaRunner()
     response = client.post(
         f"/api/v1/jobs/{job_id}/run",
         json={
-            "quota_remaining_hours": MAX_RUN_HOURS,
             "quota_confirmed": True,
             "private_upload_confirmed": False,
             "model_terms_confirmed": True,
@@ -372,7 +388,7 @@ def test_registered_successful_mp4_is_streamed_and_downloaded(tmp_path):
     assert downloaded.content == fake_mp4
 
 
-def test_run_route_submits_only_after_account_and_consent_gates(tmp_path):
+def test_run_route_submits_only_after_account_live_quota_and_consent_gates(tmp_path):
     client = make_client(tmp_path)
     created = client.post(
         "/api/v1/jobs",
@@ -380,21 +396,24 @@ def test_run_route_submits_only_after_account_and_consent_gates(tmp_path):
         files={"source_image": ("scene.png", PNG_BYTES, "image/png")},
     )
     job_id = created.json()["id"]
-    started: list[str] = []
+    started: list[tuple[str, float]] = []
 
     class ReadyFakeRunner:
         def status(self):
-            return {"ready": True, "provider": "kaggle"}
+            return {
+                "ready": True,
+                "provider": "kaggle",
+                "gpu_quota_remaining_hours": 4.25,
+            }
 
         def start(self, job, quota_remaining_hours):
-            started.append(job["id"])
+            started.append((job["id"], quota_remaining_hours))
             return True, "fake accepted; no remote compute is used in this test"
 
     client.app.state.kaggle_runner = ReadyFakeRunner()
     response = client.post(
         f"/api/v1/jobs/{job_id}/run",
         json={
-            "quota_remaining_hours": MAX_RUN_HOURS,
             "quota_confirmed": True,
             "private_upload_confirmed": True,
             "model_terms_confirmed": True,
@@ -402,7 +421,29 @@ def test_run_route_submits_only_after_account_and_consent_gates(tmp_path):
     )
 
     assert response.status_code == 202
-    assert started == [job_id]
+    assert started == [(job_id, 4.25)]
     assert response.json()["provider"] == "kaggle"
     assert response.json()["status"] == "submitting"
-    assert response.json()["quota_remaining_hours"] == MAX_RUN_HOURS
+    assert response.json()["quota_remaining_hours"] == 4.25
+
+
+def test_kaggle_quota_parser_reads_live_gpu_hours_and_ignores_tpu():
+    output = '''
+    [
+      {"resource": "GPU", "used": "12.50h", "remaining": "17.50h", "total": "30.00h", "refreshAt": "2026-12-26T00:00:00+00:00"},
+      {"resource": "TPU", "used": "0.00h", "remaining": "20.00h", "total": "20.00h", "refreshAt": "2026-12-26T00:00:00+00:00"}
+    ]
+    '''
+    quota = parse_kaggle_quota(output)
+
+    assert quota is not None
+    assert quota["gpu_quota_remaining_hours"] == 17.5
+    assert quota["gpu_quota_used_hours"] == 12.5
+    assert quota["gpu_quota_total_hours"] == 30.0
+    assert quota["quota_refresh_at"] == "2026-12-26T00:00:00+00:00"
+
+
+def test_kaggle_quota_parser_rejects_missing_or_malformed_gpu_quota():
+    assert parse_kaggle_quota("not json") is None
+    assert parse_kaggle_quota('[{"resource":"TPU","used":"0.00h","remaining":"10.00h","total":"10.00h"}]') is None
+    assert parse_kaggle_quota('[{"resource":"GPU","used":"0.00h","remaining":"unknown","total":"10.00h"}]') is None
