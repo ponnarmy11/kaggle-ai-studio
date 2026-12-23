@@ -21,36 +21,42 @@ Updated: 2026-12-23
 - [x] FastAPI backend and SQLite job metadata/log persistence.
 - [x] Source-image upload with Pillow decode/format validation, 10 MiB and 40 MP limits.
 - [x] Local job creation, history, detail, logs, and initial progress metadata.
-- [x] Safe output routes that require succeeded status and an .mp4 file under managed outputs.
+- [x] Guarded output routes that require a succeeded job and an MP4 file under managed outputs.
 - [x] UI source for job creation, image preview/drop, job history, log display, and conditional MP4 playback/download.
+- [x] Playwright Chromium browser/API test for PNG upload, job creation, job history and log retrieval.
 - [x] API, architecture, testing, Kaggle workflow, README, changelog, progress, and status documentation.
-- [x] CPU-only GitHub Actions workflow.
-- [x] Playwright Chromium browser/API end-to-end test source and CI job added.
+- [x] CPU-only GitHub Actions workflow for backend, frontend, and browser/API tests.
 - [x] Remote execution disabled; no notebook-submit/run endpoint exists.
 
 ## Verified CI evidence
 
-GitHub Actions run 51262740180 on commit 34f5e3f613805aa1f923f433c8b0770d51510775:
-- Backend: 7 passed in 0.41s using Python 3.12 and httpx2.
-- Frontend: TypeScript check and Vite 8.4.5 production build succeeded.
+GitHub Actions push run 51263276747 on commit e053b16e015fa075e30c53236e4df24a439966a6:
+- Backend: 7 tests passed using Python 3.12 and httpx2.
+- Frontend: TypeScript check and Vite 8.4.5 production build passed.
+- Browser/API E2E: 1 Playwright Chromium test passed in 3.1s. It opened the UI, confirmed API connection, uploaded a PNG, created a local job, checked history/status, and read job logs.
+- All three hosted CPU-only CI jobs completed successfully.
 - npm audit: 0 vulnerabilities.
-- Pull-request validation run 51262743828: both jobs succeeded.
 
-These are hosted CPU-only CI checks, including an automated Chromium browser/API test. They do not prove manual testing on the user's Windows PC, Kaggle execution, model inference, or playback/download of an SVD-XT-generated MP4.
+These checks establish the local job workflow only. They do not prove Kaggle execution, model inference, or a generated MP4.
 
-## Not yet verified / not implemented
+## Not implemented / not verified
 
-- Actual generated MP4, MP4 container validation, playback of a generated file, and download.
 - Kaggle account authentication and account-specific GPU quota check.
 - Controlled Kaggle notebook save/submit/status/output adapter.
 - SVD-XT model loading and inference workflow.
-- Output retrieval, MP4 container/decode validation, and real successful job transitions.
-- Real MP4 generation, browser playback of a generated file, and download.
+- Remote job progress/state transitions and output retrieval.
+- Actual MP4 generation and container/decode validation.
+- Playback and download of an SVD-XT-generated MP4.
+- Manual verification on the user's Windows PC.
 - Public deployment.
 
 ## Environment blocker
 
-The GitHub connector does not expose the user's Windows filesystem or terminal. A local clone attempt from the current execution environment failed because github.com DNS/network resolution was unavailable. The repository was therefore developed through GitHub repository operations and verified using hosted GitHub Actions.
+The GitHub connector does not expose the user's Windows filesystem or terminal. A local clone attempt from the current execution environment failed because github.com DNS/network resolution was unavailable. The intended D:\\Kaggle-AI-Studio folder and other local folders were therefore not inspected or modified.
+
+## Project boundaries respected
+
+No PS-AI-SO or D:\\KaggleAgent files, credentials, configurations, or deployments were accessed, copied, or modified.
 
 ## Approval required
 
