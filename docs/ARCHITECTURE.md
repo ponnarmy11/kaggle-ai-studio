@@ -41,7 +41,7 @@ Planned states:
 - failed: execution, retrieval, or validation failed.
 - cancelled: cancellation was confirmed.
 
-No automatic transitions beyond awaiting_approval exist in this milestone.
+No automatic transitions beyond awaiting_approval exist in this milestone. Progress is initialized to 0 and cannot be advanced until a future worker adapter is implemented.
 
 ## Security boundaries
 
