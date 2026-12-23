@@ -261,3 +261,34 @@ textarea:focus, .setting-field input:focus, .setting-field select:focus { border
   .job-output video { width: 100%; }
   .log-entry { grid-template-columns: 1fr; gap: 3px; }
 }
+
+
+/* Kaggle provider connection, quota attestation and execution controls */
+.kaggle-panel { margin-top: 17px; padding: 18px 20px; }
+.provider-state { display: inline-flex; align-items: center; gap: 7px; font: 8px var(--mono); letter-spacing: .7px; }
+.provider-state i { width: 6px; height: 6px; border-radius: 50%; background: #d49a77; }
+.provider-state.connected { color: #78cdb3; }
+.provider-state.connected i { background: #78cdb3; box-shadow: 0 0 9px rgba(120,205,179,.45); }
+.provider-state.disconnected { color: #d3a778; }
+.kaggle-status-copy { display: flex; align-items: start; justify-content: space-between; gap: 18px; padding: 12px 13px; border: 1px solid var(--line); border-radius: 7px; background: rgba(10,15,25,.5); }
+.kaggle-status-copy strong { display: block; color: #e1e5f0; font: 600 11px Manrope, sans-serif; }
+.kaggle-status-copy p { margin: 5px 0 3px; color: #8b96aa; font-size: 9px; line-height: 1.5; }
+.kaggle-status-copy small { color: #718097; font: 8px var(--mono); }
+.kaggle-status-copy > a { white-space: nowrap; color: #bca6ff; font-size: 9px; }
+.kaggle-confirm-grid { display: grid; grid-template-columns: minmax(180px, .8fr) minmax(0, 1.2fr); gap: 10px 18px; align-items: center; margin-top: 14px; }
+.quota-field { grid-row: span 3; align-self: stretch; align-content: center; padding: 0 12px 0 0; border-right: 1px solid var(--line); }
+.quota-field input { height: 37px; }
+.confirm-check { display: flex; align-items: start; gap: 9px; color: #9ca7ba; font-size: 9px; line-height: 1.5; cursor: pointer; }
+.confirm-check input { width: 14px; height: 14px; flex: 0 0 14px; margin: 1px 0 0; accent-color: #a78bfa; }
+.confirm-check a { color: #bca6ff; text-decoration: underline; text-underline-offset: 2px; }
+.kaggle-panel-foot { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding-top: 13px; margin-top: 13px; border-top: 1px solid var(--line); color: #758198; font-size: 8px; }
+.run-kaggle-button { border-color: rgba(119,205,179,.3) !important; color: #8ad7be !important; background: rgba(68,167,139,.09) !important; white-space: nowrap; }
+.run-kaggle-button:hover:not(:disabled) { border-color: rgba(119,205,179,.7) !important; color: #bdffe8 !important; }
+.run-kaggle-button:disabled { opacity: .4; cursor: not-allowed; }
+@media (max-width: 650px) {
+  .kaggle-panel { padding: 15px; }
+  .kaggle-status-copy { flex-direction: column; }
+  .kaggle-confirm-grid { grid-template-columns: 1fr; }
+  .quota-field { grid-row: auto; padding: 0 0 11px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .kaggle-panel-foot { align-items: start; flex-direction: column; }
+}
