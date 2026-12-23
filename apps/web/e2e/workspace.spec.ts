@@ -86,6 +86,14 @@ test("verified MP4 jobs expose the video player and download link", async ({ pag
     contentType: "video/mp4",
     body: Buffer.from("000000186674797069736f6d", "hex")
   }));
+  await page.route("**/api/v1/jobs/" + jobId + "/download", route => route.fulfill({
+    status: 200,
+    headers: {
+      "content-type": "video/mp4",
+      "content-disposition": 'attachment; filename="' + jobId + '.mp4"'
+    },
+    body: Buffer.from("000000186674797069736f6d", "hex")
+  }));
 
   await page.goto("/");
   const job = page.locator(".job-card").filter({ hasText: "Verified MP4 playback test" });
