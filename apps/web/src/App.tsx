@@ -254,7 +254,7 @@ function App() {
   };
 
   const readyJobs = jobs.filter((job) => job.output_available).length;
-  const runningJobs = jobs.filter((job) => job.status === "running" || job.status === "queued").length;
+  const runningJobs = jobs.filter((job) => ["submitting", "queued", "running", "downloading"].includes(job.status)).length;
 
   return (
     <div className="app-shell">
@@ -346,7 +346,7 @@ function App() {
             </label>
             <label className="confirm-check">
               <input type="checkbox" checked={modelTermsConfirmed} onChange={(event) => setModelTermsConfirmed(event.target.checked)} />
-              <span>I accept the <a href="https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt" target="_blank" rel="noreferrer">SVD-XT model terms</a> and applicable Stability AI use/licensing requirements.</span>
+              <span>I accept the <a href="https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt/blob/main/LICENSE.md" target="_blank" rel="noreferrer">SVD-XT license terms</a> and applicable Stability AI use/licensing requirements.</span>
             </label>
           </div>
           {(launchError || launchMessage) && <div className={"form-message " + (launchError ? "is-error" : "is-success")} role="status">{launchError || launchMessage}</div>}
