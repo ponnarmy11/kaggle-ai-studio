@@ -73,7 +73,8 @@ def test_create_job_persists_valid_image_job_and_log(tmp_path):
 
     logs = client.get("/api/v1/jobs/" + job["id"] + "/logs")
     assert logs.status_code == 200
-    assert "no remote job was submitted" in logs.json()["items"][0]["message"]
+    assert "No Kaggle run was submitted" in logs.json()["items"][0]["message"]
+    assert "separate quota and privacy approval" in logs.json()["items"][0]["message"]
 
 
 def test_rejects_invalid_image_bytes_even_with_png_extension(tmp_path):
