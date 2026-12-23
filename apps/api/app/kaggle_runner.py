@@ -76,6 +76,8 @@ class KaggleRunner:
             return self._status_result(False, False, "Kaggle CLI was not found in the backend environment.")
         if not self.username:
             return self._status_result(False, True, "Set KAGGLE_USERNAME_SLUG in the backend .env file.")
+        if not re.fullmatch(r"[a-z0-9_-]{1,39}", self.username):
+            return self._status_result(False, True, "KAGGLE_USERNAME_SLUG must be a valid Kaggle username slug.")
 
         try:
             version = subprocess.run(
